@@ -63,20 +63,34 @@ export const CLOUD_VOICES: readonly CloudVoice[] = [
   { id: "ru-RU-DmitryNeural", name: "Dmitry", lang: "ru", locale: "ru-RU", gender: "Male", style: "Clear Russian" },
 ]
 
+const CLOUD_VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}(?:-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$/
+
 export function isCloudVoice(id: unknown): id is string {
-  return typeof id === "string" && CLOUD_VOICES.some((v) => v.id === id)
+  return typeof id === "string" && CLOUD_VOICE_RE.test(id)
 }
 
-export function getCloudVoice(id: string): CloudVoice {
-  return CLOUD_VOICES.find((v) => v.id === id) ?? CLOUD_VOICES[0]
+export function getCloudVoice(id: string, pool: readonly CloudVoice[] = CLOUD_VOICES): CloudVoice {
+  const found = pool.find((v) => v.id === id) ?? CLOUD_VOICES.find((v) => v.id === id)
+  if (found) return found
+  if (isCloudVoice(id)) {
+    const parts = id.split("-")
+    const lang = parts[0].toLowerCase()
+    const locale = parts.slice(0, -1).join("-")
+    const name = parts[parts.length - 1].replace(/Neural$/, "")
+    return { id, name, lang, locale, gender: "Female", style: locale }
+  }
+  return CLOUD_VOICES[0]
 }
 
-export function cloudVoicesForLang(code: string | null): CloudVoice[] {
+export function cloudVoicesForLang(
+  code: string | null,
+  pool: readonly CloudVoice[] = CLOUD_VOICES,
+): CloudVoice[] {
   if (!code) return []
   const key = code.toLowerCase()
   // Konkani shares Devanagari script — offer Marathi & Hindi neural voices.
   if (key === "kok") {
-    return CLOUD_VOICES.filter((v) => v.lang === "mr" || v.lang === "hi")
+    return pool.filter((v) => v.lang === "mr" || v.lang === "hi")
   }
-  return CLOUD_VOICES.filter((v) => v.lang === key)
+  return pool.filter((v) => v.lang === key)
 }

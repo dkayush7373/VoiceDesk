@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   if (!text || text.length > 5000) {
     return Response.json({ error: "Text must be between 1 and 5,000 characters." }, { status: 400 })
   }
-  if (!/^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9]+Neural$/.test(voice)) {
+  if (!/^[a-z]{2,3}-[A-Z]{2}(?:-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$/.test(voice)) {
     return Response.json({ error: "Invalid neural voice ID." }, { status: 400 })
   }
 
