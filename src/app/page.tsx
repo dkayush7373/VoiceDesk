@@ -56,8 +56,10 @@ import { useLibrary } from "@/hooks/useLibrary"
 import { useReadingTools } from "@/hooks/useReadingTools"
 import { remember, SAMPLES } from "@/lib/library"
 import { LANGUAGES, fallbackCodesFor, getLanguage, type LanguageEntry } from "@/lib/languages"
+import { cloudVoicesForLang } from "@/lib/cloudVoices"
 import { useSpeech } from "@/hooks/useSpeech"
 import { useNeuralSpeech } from "@/hooks/useNeuralSpeech"
+import { useCloudSpeech } from "@/hooks/useCloudSpeech"
 
 export default function Desk() {
   const { resolvedTheme, setTheme } = useTheme()
@@ -98,23 +100,29 @@ export default function Desk() {
 
   const deviceSpeech = useSpeech(text, sentences, lang)
   const neuralSpeech = useNeuralSpeech(text, sentences)
+  const cloudSpeech = useCloudSpeech(text, sentences, lang)
   const isNeural = engine === "neural"
-  const active = isNeural ? neuralSpeech : deviceSpeech
+  const isCloud = engine === "cloud"
+  const active = isNeural ? neuralSpeech : isCloud ? cloudSpeech : deviceSpeech
   const stopAll = useCallback(() => {
     deviceSpeech.stop()
     neuralSpeech.stop()
-  }, [deviceSpeech, neuralSpeech])
+    cloudSpeech.stop()
+  }, [deviceSpeech, neuralSpeech, cloudSpeech])
 
-  // Stop the inactive engine cleanly whenever the user switches engines.
+  // Stop the inactive engines cleanly whenever the user switches engines.
   useEffect(() => {
-    if (isNeural) deviceSpeech.stop()
-    else neuralSpeech.stop()
+    if (engine !== "device") deviceSpeech.stop()
+    if (engine !== "neural") neuralSpeech.stop()
+    if (engine !== "cloud") cloudSpeech.stop()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNeural])
+  }, [engine])
 
   const activeVoiceLabel = isNeural
     ? getKokoroVoice(kokoroVoice).name
-    : deviceSpeech.selectedVoice?.name ?? "Device voice"
+    : isCloud
+      ? cloudSpeech.selectedVoice.name
+      : deviceSpeech.selectedVoice?.name ?? "Device voice"
 
   const nonEnglishDetected =
     !!words &&
@@ -141,17 +149,26 @@ export default function Desk() {
       update({ engine: "neural" })
       return
     }
+    const cloudMatches = cloudVoicesForLang(targetCode)
+    const displayName = entry?.name ?? (targetCode ? languageName(targetCode) : "selected language")
+    // Prefer the ultra-smooth Cloud HD Python neural bridge whenever it's online!
+    if (cloudSpeech.available && cloudMatches.length > 0) {
+      update({ engine: "cloud", cloudVoice: cloudMatches[0].id })
+      toast.info(`Switched to ${displayName} · Cloud HD (${cloudMatches[0].name})`)
+      return
+    }
     const codes = fallbackCodesFor(targetCode)
     const hasLocal = deviceSpeech.voices.some((v) => v.localService && codes.includes(voiceLang(v.lang)))
     const hasOnline = deviceSpeech.voices.some((v) => !v.localService && codes.includes(voiceLang(v.lang)))
-    const displayName = entry?.name ?? (targetCode ? languageName(targetCode) : "selected language")
     if (!hasLocal && hasOnline && !prefs.allowOnlineVoices) {
       update({ engine: "device", allowOnlineVoices: true })
-      toast.info(`Switched to ${displayName} using Chrome's online voice (turn off anytime in Voice Studio).`)
+      toast.info(`Switched to ${displayName} using browser online voice (turn off anytime in Voice Studio).`)
     } else if (!hasLocal && !hasOnline) {
       update({ engine: "device" })
       toast.error(
-        `No ${displayName} voice is installed in this browser. Try Microsoft Edge or add the OS voice pack.`,
+        cloudMatches.length > 0
+          ? `No ${displayName} voice in this browser. Start the Python Cloud HD bridge (python -m voicedesk_tools serve) or install an OS voice pack.`
+          : `No ${displayName} voice is installed in this browser. Install an OS language pack.`,
       )
     } else {
       update({ engine: "device" })
@@ -160,16 +177,20 @@ export default function Desk() {
 
   const disabled = isNeural
     ? !sentences.length || text !== counted || nonEnglishDetected
-    : !lang || !sentences.length || !deviceSpeech.selectedVoice || text !== counted
+    : isCloud
+      ? !sentences.length || text !== counted || cloudSpeech.available === false
+      : !lang || !sentences.length || !deviceSpeech.selectedVoice || text !== counted
 
   const playerBlockedReason =
     isNeural && nonEnglishDetected
-      ? `Use Device for ${langLabel}`
-      : !isNeural && !!words && !deviceSpeech.selectedVoice
-        ? hasOnlineForLang && !prefs.allowOnlineVoices
-          ? `Enable online voice for ${langLabel}`
-          : `No ${langLabel} voice installed`
-        : undefined
+      ? `Use Cloud HD / Device for ${langLabel}`
+      : isCloud && cloudSpeech.available === false
+        ? "Python bridge offline"
+        : !isNeural && !isCloud && !!words && !deviceSpeech.selectedVoice
+          ? hasOnlineForLang && !prefs.allowOnlineVoices
+            ? `Enable online voice for ${langLabel}`
+            : `No ${langLabel} voice installed`
+          : undefined
 
   const { seconds, sleep } = useReadingTools(active)
   const { seek, currentSentenceIndex, status, previewing } = active
@@ -312,19 +333,34 @@ export default function Desk() {
 
   const previewNeural = (voiceId: string) => {
     deviceSpeech.stop()
+    cloudSpeech.stop()
     neuralSpeech.previewVoice(voiceId)
   }
 
+  const previewCloud = (voiceId: string) => {
+    deviceSpeech.stop()
+    neuralSpeech.stop()
+    void cloudSpeech.previewVoice(voiceId)
+  }
+
   const panel = (
-    <VoicePanel speech={deviceSpeech} onPreviewNeural={previewNeural} open={open}>
+    <VoicePanel
+      speech={deviceSpeech}
+      cloudVoice={cloudSpeech.selectedVoice}
+      cloudAvailable={cloudSpeech.available}
+      onPreviewNeural={previewNeural}
+      onPreviewCloud={previewCloud}
+      open={open}
+    >
       <CleanupRow open={open} />
     </VoicePanel>
   )
 
   const actions: [string, () => void][] = [
     [active.status === "speaking" ? "Pause" : active.status === "paused" ? "Resume" : "Play", toggle],
-    ["Switch to Studio AI (Natural)", () => update({ engine: "neural" })],
-    ["Switch to Device voices (All languages)", () => update({ engine: "device" })],
+    ["Switch to Studio AI (Offline English)", () => update({ engine: "neural" })],
+    ["Switch to Cloud HD (20+ languages)", () => update({ engine: "cloud" })],
+    ["Switch to Device voices (OS / browser)", () => update({ engine: "device" })],
     ["Studio voices (28 English voices)", () => open("Studio voices")],
     ["Languages (Hindi, Konkani, Bengali, Chinese, Japanese, French…)", () => open("Languages")],
     ["Device voices & language", () => open("Choose voice")],
@@ -450,6 +486,7 @@ export default function Desk() {
           </button>
         )}
         {!isNeural &&
+          !isCloud &&
           !!words &&
           deviceSpeech.status !== "loading-voices" &&
           !deviceSpeech.selectedVoice &&
@@ -457,29 +494,37 @@ export default function Desk() {
             <button
               className="noticeBanner"
               onClick={() => {
-                if (hasOnlineForLang && !prefs.allowOnlineVoices) {
+                const cloudMatches = cloudVoicesForLang(lang)
+                if (cloudSpeech.available && cloudMatches.length > 0) {
+                  update({ engine: "cloud", cloudVoice: cloudMatches[0].id })
+                  toast.info(`Switched to Cloud HD (${cloudMatches[0].name}) for ${langLabel}`)
+                } else if (hasOnlineForLang && !prefs.allowOnlineVoices) {
                   update({ allowOnlineVoices: true })
                   toast.info(
                     `Enabled online browser voice for ${langLabel} (toggle off anytime in Voice Studio).`,
                   )
                 } else {
-                  open("Choose voice")
+                  open("Languages")
                 }
               }}
             >
               <span>
                 {!lang
                   ? "Unknown script. Choose a language to read."
-                  : hasOnlineForLang && !prefs.allowOnlineVoices
-                    ? `${langLabel} voice is available via Chrome's online voice.`
-                    : `No ${langLabel} voice is installed in this browser. Try Microsoft Edge or install the OS language pack.`}
+                  : cloudSpeech.available && cloudVoicesForLang(lang).length > 0
+                    ? `${langLabel} neural voice is ready via Cloud HD!`
+                    : hasOnlineForLang && !prefs.allowOnlineVoices
+                      ? `${langLabel} voice is available via browser online voice.`
+                      : `No ${langLabel} voice in this browser. Start the Python Cloud HD bridge or install an OS language pack.`}
               </span>
               <strong>
-                {hasOnlineForLang && !prefs.allowOnlineVoices
-                  ? `Enable ${langLabel} →`
-                  : hasLocalForLang
-                    ? "Choose voice →"
-                    : "Voice info →"}
+                {cloudSpeech.available && cloudVoicesForLang(lang).length > 0
+                  ? `Use Cloud HD →`
+                  : hasOnlineForLang && !prefs.allowOnlineVoices
+                    ? `Enable ${langLabel} →`
+                    : hasLocalForLang
+                      ? "Choose voice →"
+                      : "Languages →"}
               </strong>
             </button>
           )}
@@ -585,9 +630,9 @@ export default function Desk() {
               <Reader
                 sentences={sentences}
                 currentSentenceIndex={active.currentSentenceIndex}
-                currentWordRange={isNeural ? null : deviceSpeech.currentWordRange}
+                currentWordRange={isNeural || isCloud ? null : deviceSpeech.currentWordRange}
                 play={(i) => {
-                  if (disabled) open(isNeural ? "Studio voices" : "Choose voice")
+                  if (disabled) open(isNeural ? "Studio voices" : isCloud ? "Languages" : "Choose voice")
                   else active.speakFromSentence(i)
                 }}
               />
@@ -677,6 +722,7 @@ export default function Desk() {
           {dialog === "Languages" && (
             <LanguagePicker
               voices={deviceSpeech.voices}
+              cloudAvailable={cloudSpeech.available}
               currentLang={lang}
               onSelectLanguage={(entry) => {
                 activateLanguage(entry, entry.code, false)
