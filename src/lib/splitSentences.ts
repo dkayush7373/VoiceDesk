@@ -11,6 +11,11 @@ export function splitSentences(text: string): string[] {
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quote) {
+      if (c === "\n" && text[i + 1] === "\n") {
+        quote = ""
+        add(i)
+        continue
+      }
       if (c !== quote || (c === "'" && /\w/.test(text[i + 1] ?? ""))) continue
       quote = ""
       if (/[.!?।]/.test(text[i - 1]) && /^(?:\s+[\p{Lu}“"]|\s*$)/u.test(text.slice(i + 1, i + 8)))

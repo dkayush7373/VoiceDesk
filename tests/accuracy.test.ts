@@ -33,6 +33,7 @@ it.each([
   ["Go to https://example.com. Stop.", 2],
   ["a@b.com. Hi.", 2],
   ["Hello! ನಮಸ್ಕಾರ.", 2],
+  ['He said "Wait.\n\nNext paragraph.', 2],
   ["", 0],
 ] as const)("splits %s", (s, n) => expect(splitSentences(s)).toHaveLength(n))
 it.each([
