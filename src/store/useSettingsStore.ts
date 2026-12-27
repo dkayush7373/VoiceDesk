@@ -16,6 +16,7 @@ export const initial = {
   pacing: "natural" as Pacing,
   smoothAudio: true,
   warmth: true,
+  allowOnlineVoices: false,
   voice: "",
   rate: 1,
   pitch: 1,
@@ -47,6 +48,7 @@ export function validSettings(v: unknown): v is Settings {
     isPacing(s.pacing) &&
     typeof s.smoothAudio === "boolean" &&
     typeof s.warmth === "boolean" &&
+    typeof s.allowOnlineVoices === "boolean" &&
     typeof s.voice === "string" &&
     inRange(s.rate, 0.5, 2) &&
     inRange(s.pitch, 0, 2) &&

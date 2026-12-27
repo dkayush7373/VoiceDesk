@@ -6,6 +6,7 @@ import { normalizeText, pronounce } from "@/lib/normalize"
 import { useSettingsStore, type Settings } from "@/store/useSettingsStore"
 import { useVoices } from "./useVoices"
 import { voiceLang } from "@/lib/detectLanguage"
+import { fallbackCodesFor, getLanguage } from "@/lib/languages"
 
 type Status = "idle" | "speaking" | "paused" | "error"
 type State = {
@@ -110,7 +111,9 @@ function controller(read: () => Input, render: (state: State) => void) {
     done: () => void,
     retry = 0,
   ) {
-    if (!voice.localService) return fail("Choose a local voice to keep your text private.")
+    const { allowOnlineVoices } = read().settings
+    if (!voice.localService && !allowOnlineVoices)
+      return fail("Enable browser online voices in Voice Studio or choose a local voice.")
     const token = ++version
     pending = () => say(text, voice, offset, done, retry)
     const { rate, pitch, volume } = read().settings
@@ -239,12 +242,14 @@ function controller(read: () => Input, render: (state: State) => void) {
     }, 200)
   }
   function previewVoice(v: SpeechSynthesisVoice) {
-    if (!v.localService) return
+    if (!v.localService && !read().settings.allowOnlineVoices) return
     cancel()
     const index = state.currentSentenceIndex
     patch({ ...idle, status: "speaking", previewing: true, currentSentenceIndex: index })
+    const code = voiceLang(v.lang)
     const phrase =
-      PREVIEW_PHRASES[voiceLang(v.lang)] ??
+      getLanguage(code)?.previewPhrase ??
+      PREVIEW_PHRASES[code] ??
       "Welcome to VoiceDesk. This is a preview of my voice."
     safeStart(() => say(phrase, v, -1, () => patch({ ...idle, currentSentenceIndex: index })))
   }
@@ -276,9 +281,19 @@ export function useSpeech(text: string, sentences: string[], language: string | 
   const settings = useSettingsStore()
   const [state, set] = useState(idle)
   const starts = useMemo(() => sentenceStarts(text, sentences), [text, sentences])
-  const locals = voices.filter((v) => v.localService)
-  const matches = locals.filter((v) => !language || voiceLang(v.lang) === language)
-  const ranked = [...matches].sort((a, b) => voiceRank(b) - voiceRank(a))
+  const usable = voices.filter((v) => v.localService || settings.allowOnlineVoices)
+  const allowedLangs = language ? fallbackCodesFor(language) : []
+  const matches = usable.filter((v) => !language || allowedLangs.includes(voiceLang(v.lang)))
+  const ranked = [...matches].sort((a, b) => {
+    // Prefer exact primary language over fallback, then local over online, then natural voices.
+    const langOrder =
+      language
+        ? allowedLangs.indexOf(voiceLang(a.lang)) - allowedLangs.indexOf(voiceLang(b.lang))
+        : 0
+    if (langOrder !== 0) return langOrder
+    if (a.localService !== b.localService) return a.localService ? -1 : 1
+    return voiceRank(b) - voiceRank(a)
+  })
   const selectedVoice =
     matches.find((v) => v.voiceURI === settings.voice) ?? ranked[0]
   const current = useRef<Input>({ sentences, starts, settings, selectedVoice })
