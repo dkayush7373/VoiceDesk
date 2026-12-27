@@ -1,4 +1,4 @@
-import { Headphones, Loader2, Pause, Play, SkipBack, SkipForward, Sparkles, Square } from "lucide-react"
+import { Headphones, Loader2, Pause, Play, SkipBack, SkipForward, Sparkles, Square, Wifi } from "lucide-react"
 import type { ReactNode } from "react"
 import { IconButton } from "./Controls"
 import { Waveform } from "./Waveform"
@@ -29,7 +29,7 @@ export function Player({
   children,
 }: {
   s: ActivePlayer
-  engine: "neural" | "device"
+  engine: "neural" | "cloud" | "device"
   voiceLabel: string
   total: number
   toggle: () => void
@@ -51,7 +51,7 @@ export function Player({
       : loading
         ? s.loadingMsg || "Warming up Studio AI…"
         : playing
-          ? engine === "neural"
+          ? engine === "neural" || engine === "cloud"
             ? `${voiceLabel} · Speaking`
             : "Reading aloud"
           : paused
@@ -85,7 +85,9 @@ export function Player({
           style={{ backgroundSize: s.progress * 100 + "% 4px, 100% 4px" }}
         />
         <div className="row now">
-          <span className="audioIcon">{engine === "neural" ? <Sparkles /> : <Headphones />}</span>
+          <span className="audioIcon">
+            {engine === "neural" ? <Sparkles /> : engine === "cloud" ? <Wifi /> : <Headphones />}
+          </span>
           <div>
             <strong role="status">{statusText}</strong>
             <small>
@@ -133,7 +135,9 @@ export function Player({
           </IconButton>
         </div>
         <div className="row playerTools">
-          <span className="engineBadge">{engine === "neural" ? "Studio AI" : "Device"}</span>
+          <span className="engineBadge">
+            {engine === "neural" ? "Studio AI" : engine === "cloud" ? "Cloud HD" : "Device"}
+          </span>
           {children}
         </div>
       </div>
