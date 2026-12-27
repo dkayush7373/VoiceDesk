@@ -17,6 +17,7 @@ import {
   Headphones,
 } from "lucide-react"
 import { useSettingsStore } from "@/store/useSettingsStore"
+import { voiceLang } from "@/lib/detectLanguage"
 import type { useSpeech } from "@/hooks/useSpeech"
 export type Speech = ReturnType<typeof useSpeech>
 export function IconButton({
@@ -271,7 +272,7 @@ export function VoiceList({
                 <div className="row" key={v.voiceURI}>
                   <button
                     className="listItem"
-                    disabled={!v.localService || (!!lang && !v.lang.toLowerCase().startsWith(lang))}
+                    disabled={!v.localService || (!!lang && voiceLang(v.lang) !== lang)}
                     onClick={() => {
                       speech.stop()
                       update({ voice: v.voiceURI })

@@ -1,3 +1,7 @@
+export function voiceLang(tag: string) {
+  return tag.split(/[-_]/)[0].toLowerCase()
+}
+
 export function detectLanguage(text: string) {
   const counts = { Latin: 0, Devanagari: 0, Kannada: 0 }
   for (const c of text) {

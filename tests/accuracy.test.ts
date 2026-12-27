@@ -1,7 +1,7 @@
 import { it, expect } from "vitest"
 import { normalizeText as norm, defaults, isDictionary, pronounce } from "@/lib/normalize"
 import { splitSentences, nearest } from "@/lib/splitSentences"
-import { detectLanguage } from "@/lib/detectLanguage"
+import { detectLanguage, voiceLang } from "@/lib/detectLanguage"
 import { chunkText, lazyChunks } from "@/lib/chunkText"
 it.each([
   ["", ""],
@@ -51,5 +51,9 @@ it("keeps sentences separate", () => expect(chunkText(["One.", "Two."], 200)).to
 it("chooses nearest sentence", () => expect(nearest([0, 10, 30], 8)).toBe(1))
 it("rejects malformed dictionaries", () => expect(isDictionary({ test: 12 })).toBe(false))
 it("replaces whole words", () => expect(pronounce("tea team", { tea: "tee" })).toBe("tee team"))
+it("normalizes voice language tags", () => {
+  expect(voiceLang("en-US")).toBe("en")
+  expect(voiceLang("hi_IN")).toBe("hi")
+})
 it("disables individual cleanup rules", () =>
   expect(norm("32", { ...defaults, expandNumbers: false })).toBe("32"))

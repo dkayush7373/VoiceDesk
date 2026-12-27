@@ -36,7 +36,7 @@ import {
 import { IconButton, Modal, Slider, VoiceList, VoicePanel } from "@/components/Controls"
 import { Player } from "@/components/Player"
 import { Cleanup, CleanupRow } from "@/components/Cleanup"
-import { detectLanguage } from "@/lib/detectLanguage"
+import { detectLanguage, voiceLang } from "@/lib/detectLanguage"
 import Reader from "@/components/Reader"
 import { useSettingsStore, useStorageWarning } from "@/store/useSettingsStore"
 import { splitSentences } from "@/lib/splitSentences"
@@ -490,7 +490,7 @@ export default function Desk() {
                     new Set(
                       s.voices
                         .filter((v) => v.localService)
-                        .map((v) => v.lang.split(/[-_]/)[0].toLowerCase()),
+                        .map((v) => voiceLang(v.lang)),
                     ),
                   ).map((code) => (
                     <option key={code} value={code}>

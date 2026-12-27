@@ -5,6 +5,7 @@ import { nearest, sentenceStarts } from "@/lib/splitSentences"
 import { normalizeText, pronounce } from "@/lib/normalize"
 import { useSettingsStore, type Settings } from "@/store/useSettingsStore"
 import { useVoices } from "./useVoices"
+import { voiceLang } from "@/lib/detectLanguage"
 
 type Status = "idle" | "speaking" | "paused" | "error"
 type State = {
@@ -248,9 +249,7 @@ export function useSpeech(text: string, sentences: string[], language: string | 
   const [state, set] = useState(idle)
   const starts = useMemo(() => sentenceStarts(text, sentences), [text, sentences])
   const locals = voices.filter((v) => v.localService)
-  const matches = locals.filter(
-    (v) => !language || v.lang.split(/[-_]/)[0].toLowerCase() === language,
-  )
+  const matches = locals.filter((v) => !language || voiceLang(v.lang) === language)
   const selectedVoice =
     matches.find((v) => v.voiceURI === settings.voice) ??
     matches.find((v) => v.default) ??
