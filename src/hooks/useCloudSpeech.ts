@@ -12,6 +12,7 @@ export type CloudStatus = "idle" | "loading" | "speaking" | "paused" | "error"
 function normalizeLiveVoices(raw: unknown): CloudVoice[] {
   if (!Array.isArray(raw)) return [...CLOUD_VOICES]
   const curated = new Map(CLOUD_VOICES.map((v) => [v.id, v]))
+  const curatedIndex = new Map(CLOUD_VOICES.map((v, i) => [v.id, i]))
   const seen = new Set<string>()
   const merged: CloudVoice[] = []
   for (const item of raw) {
@@ -36,10 +37,12 @@ function normalizeLiveVoices(raw: unknown): CloudVoice[] {
     if (!seen.has(preset.id)) merged.push(preset)
   }
   return merged.sort((a, b) => {
-    const aCur = curated.has(a.id) ? 0 : 1
-    const bCur = curated.has(b.id) ? 0 : 1
+    const aIdx = curatedIndex.get(a.id)
+    const bIdx = curatedIndex.get(b.id)
     if (a.lang !== b.lang) return a.lang.localeCompare(b.lang)
-    if (aCur !== bCur) return aCur - bCur
+    if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx
+    if (aIdx !== undefined) return -1
+    if (bIdx !== undefined) return 1
     return a.name.localeCompare(b.name)
   })
 }
@@ -85,29 +88,27 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
     statusRef.current = status
   }, [status])
 
-  // Check whether the local Python neural bridge is running and load all live voices.
+  // Check whether the local Python neural bridge is running and load all live voices in parallel.
   const checkBridge = useCallback(async () => {
     try {
-      const res = await fetch("/api/cloud-tts?check=1", { cache: "no-store" })
-      if (!res.ok) {
+      const [healthRes, listRes] = await Promise.all([
+        fetch("/api/cloud-tts?check=1", { cache: "no-store" }),
+        fetch("/api/cloud-tts", { cache: "no-store" }).catch(() => null),
+      ])
+      if (!healthRes.ok) {
         setAvailable(false)
         setTranslateAvailable(false)
         return false
       }
-      const health = (await res.json().catch(() => null)) as { translate?: boolean } | null
-      setAvailable(true)
-      setTranslateAvailable(Boolean(health?.translate))
-      try {
-        const listRes = await fetch("/api/cloud-tts", { cache: "no-store" })
-        if (listRes.ok) {
-          const data = (await listRes.json().catch(() => null)) as { voices?: unknown } | null
-          if (data?.voices) {
-            setVoices(normalizeLiveVoices(data.voices))
-          }
+      const health = (await healthRes.json().catch(() => null)) as { translate?: boolean } | null
+      if (listRes?.ok) {
+        const data = (await listRes.json().catch(() => null)) as { voices?: unknown } | null
+        if (data?.voices) {
+          setVoices(normalizeLiveVoices(data.voices))
         }
-      } catch {
-        // Keep curated fallback list if /voices fails transiently.
       }
+      setTranslateAvailable(Boolean(health?.translate))
+      setAvailable(true)
       return true
     } catch {
       setAvailable(false)
