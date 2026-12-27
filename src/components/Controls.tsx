@@ -22,7 +22,7 @@ import { useSettingsStore } from "@/store/useSettingsStore"
 import { languageName, voiceLang } from "@/lib/detectLanguage"
 import { fallbackCodesFor } from "@/lib/languages"
 import { getKokoroVoice } from "@/lib/voices"
-import { CLOUD_VOICES, type CloudVoice } from "@/lib/cloudVoices"
+import { type CloudVoice } from "@/lib/cloudVoices"
 import { PACING_PROFILES, type Pacing } from "@/lib/exportText"
 import type { useSpeech } from "@/hooks/useSpeech"
 export type Speech = ReturnType<typeof useSpeech>
@@ -239,18 +239,22 @@ export function VoicePanel({
             </div>
           ) : isCloud ? (
             <div className="row">
-              <select
-                aria-label="Cloud HD voice"
-                value={cloudVoice.id}
-                onChange={(e) => update({ cloudVoice: e.target.value, engine: "cloud" })}
-                style={{ flex: 1 }}
+              <button
+                className="voice"
+                onClick={() => open("Cloud HD voices")}
+                aria-label="Choose Cloud HD voice"
               >
-                {CLOUD_VOICES.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {languageName(v.lang)} · {v.name} ({v.locale} {v.gender[0]})
-                  </option>
-                ))}
-              </select>
+                <span className="avatar">{cloudVoice.lang.toUpperCase()}</span>
+                <span>
+                  <strong>
+                    {languageName(cloudVoice.lang)} · {cloudVoice.name}
+                  </strong>
+                  <small>
+                    {cloudVoice.locale} · {cloudVoice.gender} · {cloudVoice.style}
+                  </small>
+                </span>
+                <ChevronDown />
+              </button>
               <IconButton
                 label={`Preview ${cloudVoice.name}`}
                 className="listen"
@@ -326,26 +330,6 @@ export function VoicePanel({
                 ))}
           </div>
         </div>
-
-        {!isNeural && (
-          <div className="enhanceBox">
-            <div className="row between enhanceRow">
-              <span>Allow browser online voices</span>
-              <button
-                type="button"
-                role="switch"
-                aria-label="Allow browser online voices"
-                aria-checked={allowOnlineVoices}
-                onClick={() => update({ allowOnlineVoices: !allowOnlineVoices })}
-              />
-            </div>
-            {allowOnlineVoices && (
-              <small style={{ margin: 0, color: "var(--warn)" }}>
-                Online voices send text to Chrome/Google. Keep off for confidential drafts.
-              </small>
-            )}
-          </div>
-        )}
 
         {(isNeural || isCloud) && (
           <div>
