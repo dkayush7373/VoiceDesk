@@ -1,2 +1,4 @@
 * text=auto eol=lf
 runtime/kokoro/* binary
+runtime/** linguist-vendored
+public/vendor/** linguist-vendored
