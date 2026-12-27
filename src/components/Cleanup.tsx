@@ -112,6 +112,7 @@ export function Cleanup() {
           accept=".json"
           onChange={async (e) => {
             const file = e.target.files?.[0]
+            e.target.value = ""
             if (!file) return
             try {
               const value = await readJSON(file)

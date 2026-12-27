@@ -605,6 +605,7 @@ export default function Desk() {
                   accept=".txt,.md,.pdf,.docx"
                   onChange={(e) => {
                     const file = e.target.files?.[0]
+                    e.target.value = ""
                     if (file) void importFile(file)
                   }}
                 />
