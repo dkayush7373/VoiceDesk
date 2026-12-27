@@ -18,8 +18,12 @@ ort = "1.22.0-dev.20250409-89f8206ba4"
 packages = [
     ("kokoro-js", "1.2.1",
      "oq0HZJWis3t8lERkMJh84WLU86dpYD0EuBPtqYnLlQzyFP1OkyBRDcweAqCfhNOpltyN9j/azp1H6uuC47gShw==",
-     {"dist/kokoro.web.js": "engine.mjs", "voices/af_heart.bin": "af_heart.bin",
-      "LICENSE": "LICENSE-kokoro.txt"}),
+     {"dist/kokoro.web.js": "engine.mjs",
+      "LICENSE": "LICENSE-kokoro.txt",
+      **{f"voices/{v}.bin": f"{v}.bin" for v in (
+          "af_heart", "af_bella", "af_nicole",
+          "am_michael", "am_fenrir", "bf_emma", "bm_george"
+      )}}),
     ("onnxruntime-web", ort,
      "0uS76OPgH0hWCPrFKlL8kYVV7ckM7t/36HfbgoFw6Nd0CZVVbQC4PkrR8mBX8LtNUFZO25IQBqV2Hx2ho3FlbQ==",
      {"dist/ort-wasm-simd-threaded.jsep." + ext: "ort-wasm-simd-threaded.jsep." + ext

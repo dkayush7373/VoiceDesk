@@ -3,7 +3,11 @@ const cacheName="voicedesk-BUILD_ID"
 // someone chooses export. Transformers caches the model under its own key.
 const audioAssets=new Set([
   "/wav-worker.mjs","/vendor/kokoro/engine.mjs",
-  "/vendor/kokoro/af_heart.bin","/vendor/kokoro/ort-wasm-simd-threaded.jsep.mjs",
+  "/vendor/kokoro/af_heart.bin","/vendor/kokoro/af_bella.bin",
+  "/vendor/kokoro/af_nicole.bin","/vendor/kokoro/am_michael.bin",
+  "/vendor/kokoro/am_fenrir.bin","/vendor/kokoro/bf_emma.bin",
+  "/vendor/kokoro/bm_george.bin",
+  "/vendor/kokoro/ort-wasm-simd-threaded.jsep.mjs",
   "/vendor/kokoro/ort-wasm-simd-threaded.jsep.wasm"
 ])
 const shell=["/","/manifest.webmanifest","/icon-192.png","/icon-512.png",/* ASSETS */]
