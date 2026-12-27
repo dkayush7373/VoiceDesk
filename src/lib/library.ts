@@ -25,6 +25,30 @@ Grab a cup of coffee, settle in, and let’s jump right into it.`,
 
 Early listeners say the smoother pacing makes articles and study notes sound far more natural.`,
   },
+  {
+    label: "Hindi (हिन्दी)",
+    text: "नमस्ते! VoiceDesk में आपका स्वागत है। आप यहाँ किसी भी हिन्दी लेख, नोट्स या कहानी को आसानी से सुन सकते हैं।",
+  },
+  {
+    label: "Konkani (कोंकणी)",
+    text: "देव बरे करू! VoiceDesk मदीं तुमचें येवकार आसा। हें कोंकणी भाशेचें नमुनो वाक्य आसा।",
+  },
+  {
+    label: "Bengali (বাংলা)",
+    text: "নমস্কার! VoiceDesk-এ আপনাকে স্বাগতম। আপনি এখানে যেকোনো বাংলা লেখা সহজেই শুনতে পারেন।",
+  },
+  {
+    label: "French (Français)",
+    text: "Bonjour et bienvenue sur VoiceDesk ! Écoutez vos articles et notes en français directement dans votre navigateur.",
+  },
+  {
+    label: "Japanese (日本語)",
+    text: "こんにちは！VoiceDeskへようこそ。日本語の文章やメモを読み上げて確認できます。",
+  },
+  {
+    label: "Chinese (中文)",
+    text: "你好！欢迎使用 VoiceDesk。你可以直接在这里聆听中文文章、学习笔记和草稿。",
+  },
 ] as const
 let handle: ReturnType<typeof openDB> | undefined
 export function library() {

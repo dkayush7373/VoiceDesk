@@ -2,6 +2,7 @@ import { it, expect } from "vitest"
 import { normalizeText as norm, defaults, isDictionary, pronounce } from "@/lib/normalize"
 import { splitSentences, nearest } from "@/lib/splitSentences"
 import { detectLanguage, voiceLang, languageName } from "@/lib/detectLanguage"
+import { LANGUAGES, fallbackCodesFor, getLanguage } from "@/lib/languages"
 import { chunkText, lazyChunks } from "@/lib/chunkText"
 it.each([
   ["", ""],
@@ -35,6 +36,9 @@ it.each([
   ["Go to https://example.com. Stop.", 2],
   ["a@b.com. Hi.", 2],
   ["Hello! ನಮಸ್ಕಾರ.", 2],
+  ["你好！欢迎使用。", 2],
+  ["こんにちは！ようこそ。", 2],
+  ["देव बरे करू! येवकार आसा।", 2],
   ['He said "Wait.\n\nNext paragraph.', 2],
   ["", 0],
 ] as const)("splits %s", (s, n) => expect(splitSentences(s)).toHaveLength(n))
@@ -56,6 +60,9 @@ it.each([
 it("formats language display names", () => {
   expect(languageName("en")).toBe("English")
   expect(languageName("ta")).toBe("Tamil")
+  expect(getLanguage("kok")?.name).toBe("Konkani")
+  expect(fallbackCodesFor("kok")).toEqual(["kok", "mr", "hi"])
+  expect(LANGUAGES.length).toBeGreaterThanOrEqual(21)
 })
 it("prefers clause boundaries when chunking long sentences", () => {
   const text = "alpha beta gamma delta, epsilon zeta eta theta, iota kappa lambda mu"

@@ -30,7 +30,10 @@ export function splitSentences(text: string): string[] {
       add(i)
       continue
     }
-    if (!/[.!?।]/.test(c) || (i + 1 < text.length && !/\s/.test(text[i + 1]))) continue
+    if (!/[.!?।。！？؟]/.test(c)) continue
+    // Full-width CJK terminators don't require following whitespace.
+    const cjkEnd = /[。！？]/.test(c)
+    if (!cjkEnd && i + 1 < text.length && !/\s/.test(text[i + 1])) continue
     if (
       c === "." &&
       /(?:^|\s)(?:dr|mr|mrs|ms|prof|sr|jr|st|vs|etc|[a-z]|(?:[a-z]\.)+[a-z])\.$/i.test(
