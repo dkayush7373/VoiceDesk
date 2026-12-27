@@ -1,7 +1,7 @@
 import { it, expect } from "vitest"
 import { normalizeText as norm, defaults, isDictionary, pronounce } from "@/lib/normalize"
 import { splitSentences, nearest } from "@/lib/splitSentences"
-import { detectLanguage, voiceLang } from "@/lib/detectLanguage"
+import { detectLanguage, voiceLang, languageName } from "@/lib/detectLanguage"
 import { chunkText, lazyChunks } from "@/lib/chunkText"
 it.each([
   ["", ""],
@@ -42,9 +42,26 @@ it.each([
   ["A bird", "Latin"],
   ["ಕನ್ನಡ", "Kannada"],
   ["नमस्ते", "Devanagari"],
+  ["வணக்கம்", "Tamil"],
+  ["నమస్కారం", "Telugu"],
+  ["നമസ്കാരം", "Malayalam"],
+  ["নমস্কার", "Bengali"],
+  ["مرحبا", "Arabic"],
+  ["Привет", "Cyrillic"],
+  ["こんにちは世界", "Kana"],
+  ["안녕하세요", "Hangul"],
   ["123", "Unknown"],
   ["हिंदी A", "Devanagari"],
 ])("detects %s", (s, v) => expect(detectLanguage(s).script).toBe(v))
+it("formats language display names", () => {
+  expect(languageName("en")).toBe("English")
+  expect(languageName("ta")).toBe("Tamil")
+})
+it("prefers clause boundaries when chunking long sentences", () => {
+  const text = "alpha beta gamma delta, epsilon zeta eta theta, iota kappa lambda mu"
+  const parts = chunkText([text], 40)
+  expect(parts[0]).toMatch(/,$/)
+})
 it("chunks a huge paragraph lazily", () =>
   expect(lazyChunks(["hello ".repeat(20000)]).next().value?.length).toBe(197))
 it("keeps sentences separate", () => expect(chunkText(["One.", "Two."], 200)).toHaveLength(2))

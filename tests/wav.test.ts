@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
-import { pcm16, Recording, wavHeader } from "@/lib/wav"
-import { exportChunks } from "@/lib/exportText"
+import { pcm16, Recording, wavHeader, smoothEdges, normalizeSamples } from "@/lib/wav"
+import { exportChunks, exportSegments } from "@/lib/exportText"
+import { isKokoroVoice, KOKORO_VOICES } from "@/lib/voices"
 import { initial } from "@/store/useSettingsStore"
 it("writes little-endian PCM with saturated peaks", () => {
   const v = new DataView(pcm16(Float32Array.of(-2, -0.5, 0, 1, 2)))
@@ -41,3 +42,35 @@ it("applies cleanup, dictionary and chunking consistently", () => {
 it.each(["   ", "🎈", "ಹಲೋ", "x".repeat(200)])("rejects unsupported input %s", (s) =>
   expect(() => exportChunks(s, initial)).toThrow(),
 )
+it("smooths chunk edges with zeroed boundary samples", () => {
+  const flat = new Float32Array(2400).fill(0.5)
+  const faded = smoothEdges(flat, 24000, 10, 10)
+  expect(faded[0]).toBe(0)
+  expect(faded[faded.length - 1]).toBe(0)
+  expect(faded[1200]).toBe(0.5)
+})
+it("normalizes peaks gently without clipping", () => {
+  const quiet = new Float32Array([0, 0.4, -0.4, 0.2])
+  const leveled = normalizeSamples(quiet, 0.89)
+  expect(Math.max(...leveled.map(Math.abs))).toBeCloseTo(0.8, 2)
+})
+it("adds inter-sentence silence pauses and tracks duration", () => {
+  const r = new Recording()
+  r.add(new Float32Array(2400).fill(0.25), 24000, { pauseMs: 250, smooth: true })
+  expect(r.durationSeconds).toBeCloseTo(0.35, 3)
+  expect(r.totalBytes).toBe(44 + (2400 + 6000) * 2)
+})
+it("assigns longer pauses to paragraph breaks than clauses", () => {
+  const segs = exportSegments("First sentence. Second sentence?\n\nNew paragraph.", initial, "natural")
+  expect(segs).toHaveLength(3)
+  expect(segs[0].pauseMs).toBe(280)
+  expect(segs[1].pauseMs).toBe(540)
+  expect(segs[2].pauseMs).toBe(0)
+})
+it("registers all 28 kokoro voices with 7 bundled offline", () => {
+  expect(KOKORO_VOICES).toHaveLength(28)
+  expect(KOKORO_VOICES.filter((v) => v.bundled)).toHaveLength(7)
+  expect(isKokoroVoice("af_heart")).toBe(true)
+  expect(isKokoroVoice("bf_emma")).toBe(true)
+  expect(isKokoroVoice("nonexistent_voice")).toBe(false)
+})
