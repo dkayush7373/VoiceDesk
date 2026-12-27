@@ -1,7 +1,7 @@
 "use client"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { WavExport } from "@/components/WavExport"
-import { Download } from "lucide-react"
+import { StudioVoicePicker } from "@/components/StudioVoicePicker"
 import { Offline } from "@/components/Install"
 import { useTheme } from "@wrksz/themes/client"
 import { Toaster, toast } from "sonner"
@@ -11,14 +11,21 @@ import {
   Clipboard,
   Command as CommandIcon,
   Copy,
+  Download,
+  FileDown,
+  FileUp,
   Focus,
+  Globe,
+  History as Clock,
   Keyboard,
   LetterText,
   LockKeyhole,
   Moon,
+  MoonStar,
   PencilLine,
   ScanText,
   Settings2,
+  Share2,
   SlidersHorizontal,
   Sun,
   Timer,
@@ -36,22 +43,24 @@ import {
 import { IconButton, Modal, Slider, VoiceList, VoicePanel } from "@/components/Controls"
 import { Player } from "@/components/Player"
 import { Cleanup, CleanupRow } from "@/components/Cleanup"
-import { detectLanguage, voiceLang } from "@/lib/detectLanguage"
+import { detectLanguage, languageName, voiceLang } from "@/lib/detectLanguage"
 import Reader from "@/components/Reader"
 import { useSettingsStore, useStorageWarning } from "@/store/useSettingsStore"
 import { splitSentences } from "@/lib/splitSentences"
-import { FileUp, History as Clock, Share2, MoonStar } from "lucide-react"
 import { importHelp, importText } from "@/lib/importText"
+import { download } from "@/lib/files"
+import { getKokoroVoice } from "@/lib/voices"
 import { History, Settings } from "@/components/Library"
 import { useLibrary } from "@/hooks/useLibrary"
 import { useReadingTools } from "@/hooks/useReadingTools"
-import { remember, sample } from "@/lib/library"
+import { remember, SAMPLES } from "@/lib/library"
 import { useSpeech } from "@/hooks/useSpeech"
+import { useNeuralSpeech } from "@/hooks/useNeuralSpeech"
 
 export default function Desk() {
   const { resolvedTheme, setTheme } = useTheme()
   const prefs = useSettingsStore()
-  const { update, rate } = prefs
+  const { update, rate, engine, kokoroVoice } = prefs
   const warn = useStorageWarning()
   const [dialog, open] = useState("")
   const close = () => {
@@ -80,10 +89,37 @@ export default function Desk() {
   useEffect(() => {
     choose("")
   }, [detected.script])
-  const s = useSpeech(text, sentences, lang)
-  const disabled = !lang || !sentences.length || !s.selectedVoice || text !== counted
-  const { seconds, sleep } = useReadingTools(s)
-  const { seek, currentSentenceIndex, status, previewing } = s
+
+  const deviceSpeech = useSpeech(text, sentences, lang)
+  const neuralSpeech = useNeuralSpeech(text, sentences)
+  const isNeural = engine === "neural"
+  const active = isNeural ? neuralSpeech : deviceSpeech
+  const stopAll = useCallback(() => {
+    deviceSpeech.stop()
+    neuralSpeech.stop()
+  }, [deviceSpeech, neuralSpeech])
+
+  // Stop the inactive engine cleanly whenever the user switches engines.
+  useEffect(() => {
+    if (isNeural) deviceSpeech.stop()
+    else neuralSpeech.stop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNeural])
+
+  const activeVoiceLabel = isNeural
+    ? getKokoroVoice(kokoroVoice).name
+    : deviceSpeech.selectedVoice?.name ?? "Device voice"
+
+  const nonEnglishDetected =
+    !!words && detected.script !== "Unknown" && detected.script !== "Latin"
+
+  const disabled = isNeural
+    ? !sentences.length || text !== counted
+    : !lang || !sentences.length || !deviceSpeech.selectedVoice || text !== counted
+
+  const { seconds, sleep } = useReadingTools(active)
+  const { seek, currentSentenceIndex, status, previewing } = active
+
   useEffect(() => {
     void useSettingsStore.persist.rehydrate()
   }, [])
@@ -98,6 +134,7 @@ export default function Desk() {
     if (status === "speaking" && !previewing)
       setHistory((old) => remember(old, { text, index: currentSentenceIndex }))
   }, [currentSentenceIndex, previewing, resume, setIndex, setHistory, status, text])
+
   async function importFile(file: File) {
     abort.current?.abort()
     const controller = new AbortController()
@@ -126,6 +163,7 @@ export default function Desk() {
       if (controller === abort.current) busySet(false)
     }
   }
+
   async function share() {
     if (navigator.share) {
       try {
@@ -137,14 +175,22 @@ export default function Desk() {
     }
     await copy()
   }
+
   function replace(value: string) {
     lib.archive()
-    s.stop()
+    stopAll()
     read(false)
     setUndo(text)
     setText(value)
     count(value)
   }
+
+  function exportTxt() {
+    if (!text.trim()) return
+    download(new Blob([text], { type: "text/plain;charset=utf-8" }), "VoiceDesk-draft.txt")
+    toast.success("Draft downloaded")
+  }
+
   async function paste() {
     try {
       const value = await navigator.clipboard.readText()
@@ -157,6 +203,7 @@ export default function Desk() {
       toast.error("Clipboard unavailable. Use your device’s paste command.")
     }
   }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(text)
@@ -166,15 +213,18 @@ export default function Desk() {
       toast.error("Select your text and copy it manually.")
     }
   }
+
   const theme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark")
   const toggle = useCallback(() => {
-    if (s.status === "speaking") s.pause()
-    else if (s.status === "paused") s.resume()
+    if (active.status === "speaking") active.pause()
+    else if (active.status === "paused") active.resume()
+    else if (active.status === "loading") active.stop()
     else if (!disabled) {
       read(true)
-      s.play()
+      active.play()
     }
-  }, [disabled, s])
+  }, [active, disabled])
+
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (dialog || e.isComposing || e.repeat) return
@@ -189,36 +239,52 @@ export default function Desk() {
       )
         return
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === "Escape") s.stop()
+      if (e.key === "Escape") stopAll()
       else if (e.key === "?") open("Help")
       else if (e.code === "Space" && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault()
         toggle()
       } else if (!disabled && e.key === "ArrowLeft") {
         e.preventDefault()
-        s.previous()
+        active.previous()
       } else if (!disabled && e.key === "ArrowRight") {
         e.preventDefault()
-        s.next()
+        active.next()
       }
     }
     window.addEventListener("keydown", key)
     return () => window.removeEventListener("keydown", key)
-  }, [dialog, disabled, toggle, s])
+  }, [dialog, disabled, toggle, active, stopAll])
+
+  const previewNeural = (voiceId: string) => {
+    deviceSpeech.stop()
+    neuralSpeech.previewVoice(voiceId)
+  }
+
   const panel = (
-    <VoicePanel speech={s} open={open}>
+    <VoicePanel speech={deviceSpeech} onPreviewNeural={previewNeural} open={open}>
       <CleanupRow open={open} />
     </VoicePanel>
   )
+
   const actions: [string, () => void][] = [
-    [s.status === "speaking" ? "Pause" : s.status === "paused" ? "Resume" : "Play", toggle],
-    ["Share or copy", share],
+    [active.status === "speaking" ? "Pause" : active.status === "paused" ? "Resume" : "Play", toggle],
+    ["Switch to Studio AI (Natural)", () => update({ engine: "neural" })],
+    ["Switch to Device voices (All languages)", () => update({ engine: "device" })],
+    ["Studio voices (28 English voices)", () => open("Studio voices")],
+    ["Device voices & language", () => open("Choose voice")],
+    ["Sample passages", () => open("Sample passages")],
     ["Export WAV", () => open("Export WAV")],
-    ["Change voice", () => open("Choose voice")],
+    ["Download text (.txt)", exportTxt],
+    ["Share or copy", share],
     ["Toggle theme", theme],
     ["Open history", () => open("History")],
     ["Open settings", () => open("Settings")],
   ]
+
+  const langLabel = lang ? languageName(lang) : "Choose language"
+  const estMinutes = words ? Math.max(1, Math.ceil(words / 155 / rate)) : 0
+
   return (
     <>
       <Offline />
@@ -236,6 +302,7 @@ export default function Desk() {
               />
             </svg>
             VoiceDesk
+            <span className="brandTag">Studio</span>
           </div>
           <nav className="row">
             <button aria-label="History" onClick={() => open("History")}>
@@ -257,15 +324,20 @@ export default function Desk() {
       </header>
       <main className="wrap">
         <div className="heading row between">
-          <h1>Text to speech</h1>
+          <div className="headingTitle">
+            <h1>Text to speech</h1>
+            <p className="subtitle">
+              Private, local Studio AI neural voices &amp; multi-language device playback.
+            </p>
+          </div>
           <div className="row tools">
-            <button aria-label="Sample text" onClick={() => replace(sample)}>
+            <button aria-label="Sample passages" onClick={() => open("Sample passages")}>
               <WandSparkles />
-              Sample text
+              <span>Samples</span>
             </button>
             <button aria-label="Import file" title={importHelp} onClick={() => open("Import file")}>
               <FileUp />
-              <span>Import file</span>
+              <span>Import</span>
             </button>
             <button
               className="exportButton"
@@ -291,18 +363,33 @@ export default function Desk() {
             Settings storage is unavailable or damaged. Check your browser storage.
           </p>
         )}
-        {!!words &&
-          s.status !== "loading-voices" &&
-          !s.selectedVoice &&
-          (s.voices.length > 0 || !lang) && (
-            <button className="notice" onClick={() => open("Choose voice")}>
-              {!lang
-                ? "Unknown script. Choose a language to read."
-                : "No local " +
-                  lang +
-                  " voice found for " +
-                  detected.script +
-                  " text. Choose a language."}
+        {isNeural && nonEnglishDetected && (
+          <button
+            className="noticeBanner"
+            onClick={() => {
+              update({ engine: "device" })
+              open("Choose voice")
+            }}
+          >
+            <span>
+              <strong>{langLabel}</strong> ({detected.script}) detected. Studio AI voices speak
+              English — switch to Device voice for {langLabel}.
+            </span>
+            <strong>Switch →</strong>
+          </button>
+        )}
+        {!isNeural &&
+          !!words &&
+          deviceSpeech.status !== "loading-voices" &&
+          !deviceSpeech.selectedVoice &&
+          (deviceSpeech.voices.length > 0 || !lang) && (
+            <button className="noticeBanner" onClick={() => open("Choose voice")}>
+              <span>
+                {!lang
+                  ? "Unknown script. Choose a language to read."
+                  : `No local ${langLabel} voice found for ${detected.script} text.`}
+              </span>
+              <strong>Choose voice →</strong>
             </button>
           )}
         <div className="studio">
@@ -321,19 +408,32 @@ export default function Desk() {
             }}
           >
             <div className="editorTop row between">
-              <div className="tabs row">
-                <button aria-pressed={!reading} onClick={() => read(false)}>
-                  <PencilLine />
-                  Edit
-                </button>
-                <button
-                  disabled={!sentences.length}
-                  aria-pressed={reading}
-                  onClick={() => read(true)}
-                >
-                  <BookOpen />
-                  Read
-                </button>
+              <div className="row">
+                <div className="tabs row">
+                  <button aria-pressed={!reading} onClick={() => read(false)}>
+                    <PencilLine />
+                    Edit
+                  </button>
+                  <button
+                    disabled={!sentences.length}
+                    aria-pressed={reading}
+                    onClick={() => read(true)}
+                  >
+                    <BookOpen />
+                    Read
+                  </button>
+                </div>
+                {!!words && (
+                  <button
+                    type="button"
+                    className="langChip"
+                    title="Detected language — click to change"
+                    onClick={() => open(isNeural && !nonEnglishDetected ? "Studio voices" : "Choose voice")}
+                  >
+                    <Globe />
+                    {langLabel}
+                  </button>
+                )}
               </div>
               <div className="row editing">
                 {reading ? (
@@ -362,7 +462,7 @@ export default function Desk() {
                       label="Read from cursor"
                       disabled={disabled}
                       onClick={() => {
-                        s.speakFromCharIndex(area.current?.selectionStart ?? 0)
+                        active.speakFromCharIndex(area.current?.selectionStart ?? 0)
                         read(true)
                       }}
                     >
@@ -370,6 +470,9 @@ export default function Desk() {
                     </IconButton>
                   </>
                 )}
+                <IconButton label="Download text (.txt)" disabled={!text} onClick={exportTxt}>
+                  <FileDown />
+                </IconButton>
                 <IconButton
                   label="Share or copy"
                   className="share"
@@ -390,10 +493,11 @@ export default function Desk() {
             {reading ? (
               <Reader
                 sentences={sentences}
-                speech={s}
+                currentSentenceIndex={active.currentSentenceIndex}
+                currentWordRange={isNeural ? null : deviceSpeech.currentWordRange}
                 play={(i) => {
-                  if (disabled) open("Choose voice")
-                  else s.speakFromSentence(i)
+                  if (disabled) open(isNeural ? "Studio voices" : "Choose voice")
+                  else active.speakFromSentence(i)
                 }}
               />
             ) : (
@@ -402,10 +506,11 @@ export default function Desk() {
                 aria-label="Text to read"
                 ref={area}
                 spellCheck={false}
-                placeholder="Type or paste your text here…"
+                placeholder="Type, paste, or drop a TXT, MD, PDF, or DOCX file here…"
                 value={text}
                 onChange={(e) => {
-                  if (s.status === "speaking" || s.status === "paused") s.stop()
+                  if (active.status === "speaking" || active.status === "paused" || active.status === "loading")
+                    stopAll()
                   setUndo(null)
                   setText(e.target.value)
                 }}
@@ -427,12 +532,12 @@ export default function Desk() {
               </div>
             )}
             <div className="counts row">
-              <span>{counted.length.toLocaleString("en-US")} characters</span>
+              <span>{counted.length.toLocaleString("en-US")} chars</span>
               <b /> <span>{words} words</span>
               <b />
               <span>{sentences.length} sentences</span>
               <span className="estimate">
-                <Timer />~{Math.ceil(words / 155 / rate)} min
+                <Timer />~{estMinutes} min
               </span>
             </div>
           </article>
@@ -449,11 +554,18 @@ export default function Desk() {
           </span>
           <button onClick={() => open("Help")}>
             <Keyboard />
-            Help
+            Shortcuts &amp; help
           </button>
         </div>
       </main>
-      <Player s={s} total={sentences.length} disabled={disabled} toggle={toggle}>
+      <Player
+        s={active}
+        engine={engine}
+        voiceLabel={activeVoiceLabel}
+        total={sentences.length}
+        disabled={disabled}
+        toggle={toggle}
+      >
         <button aria-label="Sleep timer" title="Sleep timer" onClick={() => open("Sleep timer")}>
           <MoonStar />
           {!!seconds && Math.ceil(seconds / 60) + "m"}
@@ -469,7 +581,28 @@ export default function Desk() {
       </Player>
       {dialog && (
         <Modal title={dialog} close={close} sheet={dialog === "Voice settings"}>
-          {dialog === "Export WAV" && <WavExport text={text} stop={s.stop} />}
+          {dialog === "Export WAV" && <WavExport text={text} stop={stopAll} />}
+          {dialog === "Studio voices" && (
+            <StudioVoicePicker onPreview={previewNeural} onSelect={close} />
+          )}
+          {dialog === "Sample passages" && (
+            <>
+              <p>Pick a passage to compare voice warmth, pacing, and smoothness.</p>
+              {SAMPLES.map((item) => (
+                <button
+                  key={item.label}
+                  className="sampleCard"
+                  onClick={() => {
+                    replace(item.text)
+                    close()
+                  }}
+                >
+                  <strong>{item.label}</strong>
+                  <small>{item.text}</small>
+                </button>
+              ))}
+            </>
+          )}
           {dialog === "Voice settings" && panel}
           {dialog === "Choose voice" && (
             <>
@@ -478,29 +611,29 @@ export default function Desk() {
                 <select
                   value={override}
                   onChange={(e) => {
-                    s.stop()
+                    deviceSpeech.stop()
                     choose(e.target.value)
                   }}
                 >
                   <option value="">
-                    Suggested by script · {detected.script} (
-                    {detected.suggestedLang ?? "choose language"})
+                    Suggested · {detected.script} (
+                    {detected.suggestedLang ? languageName(detected.suggestedLang) : "choose"})
                   </option>
                   {Array.from(
                     new Set(
-                      s.voices
+                      deviceSpeech.voices
                         .filter((v) => v.localService)
                         .map((v) => voiceLang(v.lang)),
                     ),
                   ).map((code) => (
                     <option key={code} value={code}>
-                      {code}
+                      {languageName(code)} ({code})
                     </option>
                   ))}
                 </select>
               </label>
               <p>Scripts can represent several languages. Check the suggestion for mixed text.</p>
-              <VoiceList speech={s} close={close} lang={lang} />
+              <VoiceList speech={deviceSpeech} close={close} lang={lang} />
             </>
           )}
           {dialog === "Smart cleanup" && <Cleanup />}
@@ -513,7 +646,8 @@ export default function Desk() {
                   <CommandItem
                     key={label}
                     disabled={
-                      (label === "Play" && disabled) || (label === "Export WAV" && !text.trim())
+                      (label === "Play" && disabled) ||
+                      ((label === "Export WAV" || label === "Download text (.txt)") && !text.trim())
                     }
                     onSelect={() => {
                       close()
@@ -551,12 +685,12 @@ export default function Desk() {
           {dialog === "Settings" && (
             <Settings
               lib={lib}
-              speech={s}
+              speech={deviceSpeech}
               open={open}
               clear={() => {
                 setUndo(null)
                 read(false)
-                s.stop()
+                stopAll()
                 sleep(0)
               }}
             />
@@ -566,7 +700,7 @@ export default function Desk() {
               lib={lib}
               close={() => {
                 read(false)
-                s.stop()
+                stopAll()
                 close()
               }}
             />
@@ -574,8 +708,8 @@ export default function Desk() {
           {dialog === "Sleep timer" && (
             <>
               <p>
-                During the last minute, each new chunk starts more quietly. Browser voices cannot
-                fade mid-sentence.
+                Fade gently during the final minute and stop reading automatically when time runs
+                out.
               </p>
               {[15, 30, 60, 0].map((n) => (
                 <button
@@ -615,17 +749,18 @@ export default function Desk() {
           {dialog === "Help" && (
             <>
               <p>
-                Tap Play to begin. Choose an installed local voice in Voice settings. Preview stops
-                the current reading. Speed, pitch and volume apply to the next speech chunk.
+                <strong>Studio AI</strong> plays smooth neural Kokoro voices directly in your
+                browser (7 English voices bundled offline, 21 more cached on demand). Toggle{" "}
+                <strong>Smooth joins &amp; leveling</strong> and <strong>Studio warmth EQ</strong>{" "}
+                for natural, podcast-style sound.
               </p>
               <p>
-                Phones may stop speech in the background. Word highlighting depends on browser
-                support. Browser voices cannot export audio. Choose Export WAV to make a separate
-                English recording with Kokoro.
+                <strong>Device</strong> uses installed local OS voices for all languages (Hindi,
+                Kannada, Tamil, Telugu, Japanese, Arabic, etc.) without loading the neural model.
               </p>
               <p>
                 Use Ctrl or ⌘ + K for commands. Outside the editor, Space plays or pauses, Esc
-                stops, the arrow keys skip sentences and ? opens help.
+                stops, Left/Right skip sentences, and ? opens help.
               </p>
             </>
           )}
