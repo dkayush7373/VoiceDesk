@@ -1,0 +1,82 @@
+export type CloudVoice = {
+  id: string
+  name: string
+  lang: string
+  locale: string
+  gender: "Female" | "Male"
+  style: string
+}
+
+export const CLOUD_VOICES: readonly CloudVoice[] = [
+  // English
+  { id: "en-US-AvaMultilingualNeural", name: "Ava HD", lang: "en", locale: "en-US", gender: "Female", style: "Ultra-natural" },
+  { id: "en-US-AndrewMultilingualNeural", name: "Andrew HD", lang: "en", locale: "en-US", gender: "Male", style: "Smooth narrator" },
+  { id: "en-IN-NeerjaExpressiveNeural", name: "Neerja", lang: "en", locale: "en-IN", gender: "Female", style: "Expressive Indian" },
+  { id: "en-IN-PrabhatNeural", name: "Prabhat", lang: "en", locale: "en-IN", gender: "Male", style: "Clear Indian" },
+  { id: "en-US-AriaNeural", name: "Aria", lang: "en", locale: "en-US", gender: "Female", style: "Clear & warm" },
+  { id: "en-US-GuyNeural", name: "Guy", lang: "en", locale: "en-US", gender: "Male", style: "Balanced" },
+  { id: "en-GB-HollieNeural", name: "Hollie", lang: "en", locale: "en-GB", gender: "Female", style: "Crisp British" },
+  { id: "en-GB-OliverNeural", name: "Oliver", lang: "en", locale: "en-GB", gender: "Male", style: "Classic British" },
+  // Hindi & Konkani/Marathi
+  { id: "hi-IN-SwaraNeural", name: "Swara", lang: "hi", locale: "hi-IN", gender: "Female", style: "Natural Hindi" },
+  { id: "hi-IN-MadhurNeural", name: "Madhur", lang: "hi", locale: "hi-IN", gender: "Male", style: "Warm Hindi" },
+  { id: "mr-IN-AarohiNeural", name: "Aarohi", lang: "mr", locale: "mr-IN", gender: "Female", style: "Marathi / Konkani" },
+  { id: "mr-IN-ManoharNeural", name: "Manohar", lang: "mr", locale: "mr-IN", gender: "Male", style: "Marathi / Konkani" },
+  // Bengali
+  { id: "bn-IN-TanishaaNeural", name: "Tanishaa", lang: "bn", locale: "bn-IN", gender: "Female", style: "Bengali (IN)" },
+  { id: "bn-IN-BashkarNeural", name: "Bashkar", lang: "bn", locale: "bn-IN", gender: "Male", style: "Bengali (IN)" },
+  { id: "bn-BD-NabanitaNeural", name: "Nabanita", lang: "bn", locale: "bn-BD", gender: "Female", style: "Bengali (BD)" },
+  { id: "bn-BD-PradeepNeural", name: "Pradeep", lang: "bn", locale: "bn-BD", gender: "Male", style: "Bengali (BD)" },
+  // South & West Indian
+  { id: "kn-IN-SapnaNeural", name: "Sapna", lang: "kn", locale: "kn-IN", gender: "Female", style: "Natural Kannada" },
+  { id: "kn-IN-GaganNeural", name: "Gagan", lang: "kn", locale: "kn-IN", gender: "Male", style: "Clear Kannada" },
+  { id: "ta-IN-PallaviNeural", name: "Pallavi", lang: "ta", locale: "ta-IN", gender: "Female", style: "Natural Tamil" },
+  { id: "ta-IN-ValluvarNeural", name: "Valluvar", lang: "ta", locale: "ta-IN", gender: "Male", style: "Clear Tamil" },
+  { id: "te-IN-ShrutiNeural", name: "Shruti", lang: "te", locale: "te-IN", gender: "Female", style: "Natural Telugu" },
+  { id: "te-IN-MohanNeural", name: "Mohan", lang: "te", locale: "te-IN", gender: "Male", style: "Clear Telugu" },
+  { id: "ml-IN-SobhanaNeural", name: "Sobhana", lang: "ml", locale: "ml-IN", gender: "Female", style: "Natural Malayalam" },
+  { id: "ml-IN-MidhunNeural", name: "Midhun", lang: "ml", locale: "ml-IN", gender: "Male", style: "Clear Malayalam" },
+  { id: "gu-IN-DhwaniNeural", name: "Dhwani", lang: "gu", locale: "gu-IN", gender: "Female", style: "Natural Gujarati" },
+  { id: "gu-IN-NiranjanNeural", name: "Niranjan", lang: "gu", locale: "gu-IN", gender: "Male", style: "Clear Gujarati" },
+  // East Asian
+  { id: "zh-CN-XiaoxiaoNeural", name: "Xiaoxiao", lang: "zh", locale: "zh-CN", gender: "Female", style: "Warm Mandarin" },
+  { id: "zh-CN-YunxiNeural", name: "Yunxi", lang: "zh", locale: "zh-CN", gender: "Male", style: "Engaging Mandarin" },
+  { id: "zh-CN-XiaoyiNeural", name: "Xiaoyi", lang: "zh", locale: "zh-CN", gender: "Female", style: "Gentle Mandarin" },
+  { id: "ja-JP-NanamiNeural", name: "Nanami", lang: "ja", locale: "ja-JP", gender: "Female", style: "Natural Japanese" },
+  { id: "ja-JP-KeitaNeural", name: "Keita", lang: "ja", locale: "ja-JP", gender: "Male", style: "Clear Japanese" },
+  { id: "ko-KR-SunHiNeural", name: "SunHi", lang: "ko", locale: "ko-KR", gender: "Female", style: "Natural Korean" },
+  { id: "ko-KR-InJoonNeural", name: "InJoon", lang: "ko", locale: "ko-KR", gender: "Male", style: "Clear Korean" },
+  // European & Middle East
+  { id: "fr-FR-YvetteNeural", name: "Yvette", lang: "fr", locale: "fr-FR", gender: "Female", style: "Natural French" },
+  { id: "fr-FR-YvesNeural", name: "Yves", lang: "fr", locale: "fr-FR", gender: "Male", style: "Warm French" },
+  { id: "es-ES-ElviraNeural", name: "Elvira", lang: "es", locale: "es-ES", gender: "Female", style: "Natural Spanish" },
+  { id: "es-ES-AlvaroNeural", name: "Alvaro", lang: "es", locale: "es-ES", gender: "Male", style: "Clear Spanish" },
+  { id: "de-DE-TanjaNeural", name: "Tanja", lang: "de", locale: "de-DE", gender: "Female", style: "Natural German" },
+  { id: "de-DE-ChristophNeural", name: "Christoph", lang: "de", locale: "de-DE", gender: "Male", style: "Clear German" },
+  { id: "it-IT-IsabellaNeural", name: "Isabella", lang: "it", locale: "it-IT", gender: "Female", style: "Natural Italian" },
+  { id: "it-IT-DiegoNeural", name: "Diego", lang: "it", locale: "it-IT", gender: "Male", style: "Clear Italian" },
+  { id: "pt-BR-FranciscaNeural", name: "Francisca", lang: "pt", locale: "pt-BR", gender: "Female", style: "Natural Portuguese" },
+  { id: "pt-BR-AntonioNeural", name: "Antonio", lang: "pt", locale: "pt-BR", gender: "Male", style: "Clear Portuguese" },
+  { id: "ar-SA-ZariyahNeural", name: "Zariyah", lang: "ar", locale: "ar-SA", gender: "Female", style: "Natural Arabic" },
+  { id: "ar-SA-HamedNeural", name: "Hamed", lang: "ar", locale: "ar-SA", gender: "Male", style: "Clear Arabic" },
+  { id: "ru-RU-SvetlanaNeural", name: "Svetlana", lang: "ru", locale: "ru-RU", gender: "Female", style: "Natural Russian" },
+  { id: "ru-RU-DmitryNeural", name: "Dmitry", lang: "ru", locale: "ru-RU", gender: "Male", style: "Clear Russian" },
+]
+
+export function isCloudVoice(id: unknown): id is string {
+  return typeof id === "string" && CLOUD_VOICES.some((v) => v.id === id)
+}
+
+export function getCloudVoice(id: string): CloudVoice {
+  return CLOUD_VOICES.find((v) => v.id === id) ?? CLOUD_VOICES[0]
+}
+
+export function cloudVoicesForLang(code: string | null): CloudVoice[] {
+  if (!code) return []
+  const key = code.toLowerCase()
+  // Konkani shares Devanagari script — offer Marathi & Hindi neural voices.
+  if (key === "kok") {
+    return CLOUD_VOICES.filter((v) => v.lang === "mr" || v.lang === "hi")
+  }
+  return CLOUD_VOICES.filter((v) => v.lang === key)
+}
