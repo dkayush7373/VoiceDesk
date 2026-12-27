@@ -2,18 +2,19 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useReducedMotion } from "@/hooks/useVoices"
 import { useSettingsStore } from "@/store/useSettingsStore"
-import type { Speech } from "./Controls"
+
 export default function Reader({
   sentences,
-  speech,
+  currentSentenceIndex: index,
+  currentWordRange: word = null,
   play,
 }: {
   sentences: string[]
-  speech: Speech
+  currentSentenceIndex: number
+  currentWordRange?: [number, number] | null
   play: (i: number) => void
 }) {
   const { font, spacing, focus } = useSettingsStore()
-  const { currentSentenceIndex: index, currentWordRange: word } = speech
   const manual = useRef(0)
   const current = useRef<HTMLButtonElement>(null)
   const reduced = useReducedMotion()
@@ -43,8 +44,8 @@ export default function Reader({
     >
       {start > 0 && <button onClick={() => setCenter(start - 1)}>Earlier sentences</button>}
       {sentences.slice(start, center + 51).map((text, offset) => {
-        const i = start + offset,
-          active = i === index
+        const i = start + offset
+        const active = i === index
         return (
           <button
             className="sentence"

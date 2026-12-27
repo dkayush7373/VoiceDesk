@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Volume2,
   X,
   Gauge,
@@ -17,9 +18,12 @@ import {
   Headphones,
 } from "lucide-react"
 import { useSettingsStore } from "@/store/useSettingsStore"
-import { voiceLang } from "@/lib/detectLanguage"
+import { languageName, voiceLang } from "@/lib/detectLanguage"
+import { getKokoroVoice } from "@/lib/voices"
+import { PACING_PROFILES, type Pacing } from "@/lib/exportText"
 import type { useSpeech } from "@/hooks/useSpeech"
 export type Speech = ReturnType<typeof useSpeech>
+
 export function IconButton({
   label,
   children,
@@ -31,6 +35,7 @@ export function IconButton({
     </button>
   )
 }
+
 export function Modal({
   title,
   close,
@@ -64,6 +69,7 @@ export function Modal({
     </Dialog.Root>
   )
 }
+
 export function Slider({
   label,
   icon,
@@ -104,89 +110,196 @@ export function Slider({
     </label>
   )
 }
-const presets = [
+
+const devicePresets = [
   ["Normal", 1, 1],
-  ["Slow & clear", 0.75, 1],
-  ["Fast", 1.5, 1],
-  ["Podcast", 0.95, 0.85],
+  ["Slow", 0.78, 1],
+  ["Fast", 1.45, 1],
+  ["Podcast", 0.95, 0.88],
 ] as const
+
+const neuralPresets: [string, number, Pacing][] = [
+  ["Natural", 1, "natural"],
+  ["Story", 0.92, "audiobook"],
+  ["Clear", 0.8, "relaxed"],
+  ["Digest", 1.3, "tight"],
+]
+
 export function VoicePanel({
   speech,
+  onPreviewNeural,
   open,
   children,
 }: {
   speech: Speech
+  onPreviewNeural: (voiceId: string) => void
   open: (id: string) => void
   children?: ReactNode
 }) {
-  const { rate, pitch, volume, selectedVoice, status } = speech
-  const { update } = useSettingsStore()
+  const prefs = useSettingsStore()
+  const { update, engine, kokoroVoice, pacing, smoothAudio, warmth, rate, pitch, volume } = prefs
+  const activeNeural = getKokoroVoice(kokoroVoice)
+  const isNeural = engine === "neural"
+
   return (
     <aside className="panel">
       <div className="row between panelTitle">
         <h2>
-          <SlidersHorizontal /> Voice settings
+          <SlidersHorizontal /> Voice Studio
         </h2>
         <IconButton
           label="Reset voice settings"
-          onClick={() => update({ rate: 1, pitch: 1, volume: 1, voice: "" })}
+          onClick={() =>
+            update({
+              rate: 1,
+              pitch: 1,
+              volume: 1,
+              voice: "",
+              kokoroVoice: "af_heart",
+              pacing: "natural",
+              smoothAudio: true,
+              warmth: true,
+            })
+          }
         >
           <RotateCcw />
         </IconButton>
       </div>
       <div className="panelBody">
-        <div>
-          <div className="fieldLabel">Voice</div>
-          <div className="row">
-            <button
-              className="voice"
-              onClick={() => open("Choose voice")}
-              aria-label="Choose voice"
-            >
-              <span className="avatar">
-                <Headphones />
-              </span>
-              <span>
-                <strong>
-                  {selectedVoice?.name ??
-                    (status === "loading-voices" ? "Finding voices…" : "System default")}
-                </strong>
-                <small>
-                  {selectedVoice
-                    ? selectedVoice.lang + " · Local" + (selectedVoice.default ? " · Default" : "")
-                    : status === "unsupported"
-                      ? "Speech unavailable"
-                      : status === "loading-voices"
-                        ? "Checking device"
-                        : "No local voice found"}
-                </small>
-              </span>
-              <ChevronDown />
-            </button>
-            <IconButton
-              label="Preview voice (stops current reading)"
-              className="listen"
-              disabled={!selectedVoice}
-              onClick={() => selectedVoice && speech.previewVoice(selectedVoice)}
-            >
-              <Play fill="currentColor" />
-            </IconButton>
-          </div>
+        <div className="engineSwitch" role="group" aria-label="Speech engine">
+          <button
+            type="button"
+            aria-pressed={isNeural}
+            onClick={() => update({ engine: "neural" })}
+          >
+            <Sparkles />
+            Studio AI
+          </button>
+          <button
+            type="button"
+            aria-pressed={!isNeural}
+            onClick={() => update({ engine: "device" })}
+          >
+            <Monitor />
+            Device
+          </button>
         </div>
+
+        <div>
+          <div className="fieldLabel">
+            {isNeural ? "Neural voice (English)" : "Device voice (all languages)"}
+          </div>
+          {isNeural ? (
+            <div className="row">
+              <button
+                className="voice"
+                onClick={() => open("Studio voices")}
+                aria-label="Choose studio voice"
+              >
+                <span className="avatar">{activeNeural.name.slice(0, 2).toUpperCase()}</span>
+                <span>
+                  <strong>
+                    {activeNeural.name} · {activeNeural.grade}
+                  </strong>
+                  <small>
+                    {activeNeural.accent} {activeNeural.gender} · {activeNeural.style}
+                  </small>
+                </span>
+                <ChevronDown />
+              </button>
+              <IconButton
+                label={`Preview ${activeNeural.name}`}
+                className="listen"
+                onClick={() => onPreviewNeural(activeNeural.id)}
+              >
+                <Play fill="currentColor" />
+              </IconButton>
+            </div>
+          ) : (
+            <div className="row">
+              <button
+                className="voice"
+                onClick={() => open("Choose voice")}
+                aria-label="Choose voice"
+              >
+                <span className="avatar">
+                  <Headphones />
+                </span>
+                <span>
+                  <strong>
+                    {speech.selectedVoice?.name ??
+                      (speech.status === "loading-voices" ? "Finding voices…" : "System default")}
+                  </strong>
+                  <small>
+                    {speech.selectedVoice
+                      ? languageName(voiceLang(speech.selectedVoice.lang)) +
+                        " · " +
+                        speech.selectedVoice.lang +
+                        " · Local"
+                      : speech.status === "unsupported"
+                        ? "Speech unavailable"
+                        : speech.status === "loading-voices"
+                          ? "Checking device"
+                          : "No local voice found"}
+                  </small>
+                </span>
+                <ChevronDown />
+              </button>
+              <IconButton
+                label="Preview voice (stops current reading)"
+                className="listen"
+                disabled={!speech.selectedVoice}
+                onClick={() => speech.selectedVoice && speech.previewVoice(speech.selectedVoice)}
+              >
+                <Play fill="currentColor" />
+              </IconButton>
+            </div>
+          )}
+        </div>
+
         <div>
           <div className="fieldLabel">Presets</div>
           <div className="pills">
-            {presets.map(([name, r, p]) => (
-              <button
-                key={name}
-                aria-pressed={r === rate && p === pitch}
-                onClick={() => update({ rate: r, pitch: p })}
-              >
-                {name}
-              </button>
-            ))}
+            {isNeural
+              ? neuralPresets.map(([name, r, p]) => (
+                  <button
+                    key={name}
+                    aria-pressed={Math.abs(r - rate) < 0.01 && p === pacing}
+                    onClick={() => update({ rate: r, pacing: p })}
+                  >
+                    {name}
+                  </button>
+                ))
+              : devicePresets.map(([name, r, p]) => (
+                  <button
+                    key={name}
+                    aria-pressed={Math.abs(r - rate) < 0.01 && Math.abs(p - pitch) < 0.01}
+                    onClick={() => update({ rate: r, pitch: p })}
+                  >
+                    {name}
+                  </button>
+                ))}
           </div>
         </div>
+
+        {isNeural && (
+          <div>
+            <div className="fieldLabel">Breath &amp; pacing</div>
+            <div className="pills">
+              {(Object.keys(PACING_PROFILES) as Pacing[]).map((key) => (
+                <button
+                  key={key}
+                  title={PACING_PROFILES[key].description}
+                  aria-pressed={pacing === key}
+                  onClick={() => update({ pacing: key })}
+                >
+                  {PACING_PROFILES[key].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="sliders">
           <Slider
             label="Speed"
@@ -198,16 +311,18 @@ export function VoicePanel({
             step={0.05}
             change={(rate) => update({ rate })}
           />
-          <Slider
-            label="Pitch"
-            icon={<AudioLines />}
-            value={pitch}
-            display={pitch.toFixed(2).replace(/0$/, "")}
-            min={0}
-            max={2}
-            step={0.05}
-            change={(pitch) => update({ pitch })}
-          />
+          {!isNeural && (
+            <Slider
+              label="Pitch"
+              icon={<AudioLines />}
+              value={pitch}
+              display={pitch.toFixed(2).replace(/0$/, "")}
+              min={0}
+              max={2}
+              step={0.05}
+              change={(pitch) => update({ pitch })}
+            />
+          )}
           <Slider
             label="Volume"
             icon={<Volume2 />}
@@ -219,11 +334,38 @@ export function VoicePanel({
             change={(volume) => update({ volume })}
           />
         </div>
+
+        {isNeural && (
+          <div className="enhanceBox">
+            <div className="row between enhanceRow">
+              <span>Smooth joins &amp; leveling</span>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Smooth joins and leveling"
+                aria-checked={smoothAudio}
+                onClick={() => update({ smoothAudio: !smoothAudio })}
+              />
+            </div>
+            <div className="row between enhanceRow">
+              <span>Studio warmth EQ</span>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Studio warmth EQ"
+                aria-checked={warmth}
+                onClick={() => update({ warmth: !warmth })}
+              />
+            </div>
+          </div>
+        )}
+
         {children}
       </div>
     </aside>
   )
 }
+
 export function VoiceList({
   speech,
   close,
@@ -236,7 +378,9 @@ export function VoiceList({
   const [query, set] = useState("")
   const { update } = useSettingsStore()
   const filtered = speech.voices.filter((v) =>
-    (v.name + " " + v.lang).toLowerCase().includes(query.toLowerCase()),
+    (v.name + " " + v.lang + " " + languageName(voiceLang(v.lang)))
+      .toLowerCase()
+      .includes(query.toLowerCase()),
   )
   return (
     <>
@@ -250,13 +394,13 @@ export function VoiceList({
         />
       </label>
       <p>
-        Preview stops the current reading. Only device voices can read private text. The first
-        matching local voice is used if your default is unavailable.
+        Only local device voices can read private text. For much smoother English speech, switch
+        back to <strong>Studio AI</strong>.
       </p>
       {!speech.voices.length ? (
         <p className="notice">
-          No voices detected. Install a speech voice in your device’s language settings, then reopen
-          VoiceDesk.
+          No local voices detected. Switch to <strong>Studio AI</strong> for built-in neural voices,
+          or install a language pack in your OS settings.
         </p>
       ) : !filtered.length ? (
         <p>No matches.</p>
@@ -265,7 +409,9 @@ export function VoiceList({
         .sort()
         .map((group) => (
           <section key={group}>
-            <h3>{group}</h3>
+            <h3>
+              {languageName(voiceLang(group))} · {group}
+            </h3>
             {filtered
               .filter((v) => v.lang === group)
               .map((v) => (
@@ -275,7 +421,7 @@ export function VoiceList({
                     disabled={!v.localService || (!!lang && voiceLang(v.lang) !== lang)}
                     onClick={() => {
                       speech.stop()
-                      update({ voice: v.voiceURI })
+                      update({ voice: v.voiceURI, engine: "device" })
                       close()
                     }}
                   >
