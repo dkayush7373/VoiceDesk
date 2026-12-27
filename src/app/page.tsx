@@ -4,6 +4,7 @@ import { WavExport } from "@/components/WavExport"
 import { StudioVoicePicker } from "@/components/StudioVoicePicker"
 import { CloudVoicePicker } from "@/components/CloudVoicePicker"
 import { LanguagePicker } from "@/components/LanguagePicker"
+import { TranslateDialog } from "@/components/TranslateDialog"
 import { Offline } from "@/components/Install"
 import { useTheme } from "@wrksz/themes/client"
 import { Toaster, toast } from "sonner"
@@ -20,6 +21,7 @@ import {
   Globe,
   History as Clock,
   Keyboard,
+  Languages,
   LetterText,
   LockKeyhole,
   Moon,
@@ -78,6 +80,11 @@ export default function Desk() {
   const abort = useRef<AbortController | null>(null)
   const [drag, dragging] = useState(false)
   const [reading, read] = useState(false)
+  const [translateTarget, setTranslateTarget] = useState("")
+  const [pendingPlay, setPendingPlay] = useState<{
+    text: string
+    engine: "neural" | "cloud" | "device"
+  } | null>(null)
 
   const [undo, setUndo] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -150,7 +157,7 @@ export default function Desk() {
       update({ engine: "neural" })
       return
     }
-    const cloudMatches = cloudVoicesForLang(targetCode)
+    const cloudMatches = cloudVoicesForLang(targetCode, cloudSpeech.voices)
     const displayName = entry?.name ?? (targetCode ? languageName(targetCode) : "selected language")
     // Prefer the ultra-smooth Cloud HD Python neural bridge whenever it's online!
     if (cloudSpeech.available && cloudMatches.length > 0) {
@@ -176,6 +183,51 @@ export default function Desk() {
     }
   }
 
+  function openTranslate(target = "") {
+    setTranslateTarget(target || (lang && lang !== "en" ? lang : "hi"))
+    open("Translate")
+  }
+
+  function applyTranslation(translated: string, targetLang: string, autoPlay: boolean) {
+    replace(translated)
+    const entry = getLanguage(targetLang)
+    const cloudMatches = cloudVoicesForLang(targetLang, cloudSpeech.voices)
+    let nextEngine: "neural" | "cloud" | "device" = "device"
+    choose(targetLang)
+    if (targetLang === "en") {
+      nextEngine = "neural"
+      update({ engine: "neural" })
+    } else if (cloudSpeech.available && cloudMatches.length > 0) {
+      nextEngine = "cloud"
+      update({ engine: "cloud", cloudVoice: cloudMatches[0].id })
+      toast.success(
+        `Translated to ${languageName(targetLang)} · Cloud HD (${cloudMatches[0].name})`,
+      )
+    } else {
+      const codes = fallbackCodesFor(targetLang)
+      const hasLocal = deviceSpeech.voices.some(
+        (v) => v.localService && codes.includes(voiceLang(v.lang)),
+      )
+      const hasOnline = deviceSpeech.voices.some(
+        (v) => !v.localService && codes.includes(voiceLang(v.lang)),
+      )
+      if (!hasLocal && hasOnline && !prefs.allowOnlineVoices) {
+        update({ engine: "device", allowOnlineVoices: true })
+      } else {
+        update({ engine: "device" })
+      }
+      if (!hasLocal && !hasOnline) {
+        toast.info(
+          `Translated to ${entry?.name ?? languageName(targetLang)}. Install an OS voice pack to play it aloud.`,
+        )
+      } else {
+        toast.success(`Translated to ${languageName(targetLang)}`)
+      }
+    }
+    close()
+    if (autoPlay) setPendingPlay({ text: translated, engine: nextEngine })
+  }
+
   const disabled = isNeural
     ? !sentences.length || text !== counted || nonEnglishDetected
     : isCloud
@@ -199,6 +251,14 @@ export default function Desk() {
   useEffect(() => {
     void useSettingsStore.persist.rehydrate()
   }, [])
+  useEffect(() => {
+    if (!pendingPlay) return
+    if (text !== pendingPlay.text || counted !== pendingPlay.text || engine !== pendingPlay.engine) return
+    if (!sentences.length) return
+    setPendingPlay(null)
+    read(true)
+    active.play()
+  }, [pendingPlay, text, counted, engine, sentences.length, active])
   useEffect(() => {
     if (resume === null || text !== counted) return
     seek(Math.min(resume, Math.max(0, sentences.length - 1)))
@@ -349,6 +409,7 @@ export default function Desk() {
       speech={deviceSpeech}
       cloudVoice={cloudSpeech.selectedVoice}
       cloudAvailable={cloudSpeech.available}
+      cloudLanguageCount={cloudSpeech.languageCount}
       onPreviewNeural={previewNeural}
       onPreviewCloud={previewCloud}
       open={open}
@@ -359,11 +420,13 @@ export default function Desk() {
 
   const actions: [string, () => void][] = [
     [active.status === "speaking" ? "Pause" : active.status === "paused" ? "Resume" : "Play", toggle],
+    ["Translate text…", () => openTranslate()],
     ["Switch to Studio AI (Offline English)", () => update({ engine: "neural" })],
-    ["Switch to Cloud HD (20+ languages)", () => update({ engine: "cloud" })],
+    [`Switch to Cloud HD (${cloudSpeech.languageCount} languages)`, () => update({ engine: "cloud" })],
     ["Switch to Device voices (OS / browser)", () => update({ engine: "device" })],
     ["Studio voices (28 English voices)", () => open("Studio voices")],
-    ["Languages (Hindi, Konkani, Bengali, Chinese, Japanese, French…)", () => open("Languages")],
+    [`Cloud HD voices (${cloudSpeech.voiceCount} voices)`, () => open("Cloud HD voices")],
+    ["Languages (Hindi, Konkani, Bengali, Urdu, Nepali, Chinese, Japanese…)", () => open("Languages")],
     ["Device voices & language", () => open("Choose voice")],
     ["Sample passages", () => open("Sample passages")],
     ["Export WAV", () => open("Export WAV")],
@@ -422,6 +485,10 @@ export default function Desk() {
             </p>
           </div>
           <div className="row tools">
+            <button aria-label="Translate" onClick={() => openTranslate()}>
+              <Languages />
+              <span>Translate</span>
+            </button>
             <button aria-label="Languages" onClick={() => open("Languages")}>
               <Globe />
               <span>Languages</span>
@@ -486,6 +553,23 @@ export default function Desk() {
             <strong>Switch to {langLabel} →</strong>
           </button>
         )}
+        {isCloud &&
+          !!words &&
+          detected.script === "Latin" &&
+          cloudSpeech.selectedVoice.lang !== "en" &&
+          getLanguage(cloudSpeech.selectedVoice.lang)?.script !== "Latin" && (
+            <button
+              className="noticeBanner"
+              onClick={() => openTranslate(cloudSpeech.selectedVoice.lang)}
+            >
+              <span>
+                Editor text is in English/Latin script, while{" "}
+                <strong>{cloudSpeech.selectedVoice.name}</strong> speaks{" "}
+                <strong>{languageName(cloudSpeech.selectedVoice.lang)}</strong>.
+              </span>
+              <strong>Translate to {languageName(cloudSpeech.selectedVoice.lang)} →</strong>
+            </button>
+          )}
         {!isNeural &&
           !isCloud &&
           !!words &&
@@ -495,7 +579,7 @@ export default function Desk() {
             <button
               className="noticeBanner"
               onClick={() => {
-                const cloudMatches = cloudVoicesForLang(lang)
+                const cloudMatches = cloudVoicesForLang(lang, cloudSpeech.voices)
                 if (cloudSpeech.available && cloudMatches.length > 0) {
                   update({ engine: "cloud", cloudVoice: cloudMatches[0].id })
                   toast.info(`Switched to Cloud HD (${cloudMatches[0].name}) for ${langLabel}`)
@@ -512,14 +596,14 @@ export default function Desk() {
               <span>
                 {!lang
                   ? "Unknown script. Choose a language to read."
-                  : cloudSpeech.available && cloudVoicesForLang(lang).length > 0
+                  : cloudSpeech.available && cloudVoicesForLang(lang, cloudSpeech.voices).length > 0
                     ? `${langLabel} neural voice is ready via Cloud HD!`
                     : hasOnlineForLang && !prefs.allowOnlineVoices
                       ? `${langLabel} voice is available via browser online voice.`
                       : `No ${langLabel} voice in this browser. Start the Python Cloud HD bridge or install an OS language pack.`}
               </span>
               <strong>
-                {cloudSpeech.available && cloudVoicesForLang(lang).length > 0
+                {cloudSpeech.available && cloudVoicesForLang(lang, cloudSpeech.voices).length > 0
                   ? `Use Cloud HD →`
                   : hasOnlineForLang && !prefs.allowOnlineVoices
                     ? `Enable ${langLabel} →`
@@ -720,9 +804,19 @@ export default function Desk() {
       {dialog && (
         <Modal title={dialog} close={close} sheet={dialog === "Voice settings"}>
           {dialog === "Export WAV" && <WavExport text={text} stop={stopAll} />}
+          {dialog === "Translate" && (
+            <TranslateDialog
+              text={text}
+              initialTarget={translateTarget}
+              cloudVoices={cloudSpeech.voices}
+              cloudAvailable={cloudSpeech.available}
+              onApply={applyTranslation}
+            />
+          )}
           {dialog === "Languages" && (
             <LanguagePicker
               voices={deviceSpeech.voices}
+              cloudVoices={cloudSpeech.voices}
               cloudAvailable={cloudSpeech.available}
               currentLang={lang}
               onSelectLanguage={(entry) => {
@@ -733,10 +827,12 @@ export default function Desk() {
                 activateLanguage(entry, entry.code, true)
                 close()
               }}
+              onTranslate={(entry) => openTranslate(entry.code)}
             />
           )}
           {dialog === "Cloud HD voices" && (
             <CloudVoicePicker
+              voices={cloudSpeech.voices}
               cloudAvailable={cloudSpeech.available}
               onSelect={(voiceId) => {
                 stopAll()
@@ -942,6 +1038,13 @@ export default function Desk() {
                 browser (7 English voices bundled offline, 21 more cached on demand). Toggle{" "}
                 <strong>Smooth joins &amp; leveling</strong> and <strong>Studio warmth EQ</strong>{" "}
                 for natural, podcast-style sound.
+              </p>
+              <p>
+                <strong>Cloud HD</strong> unlocks {cloudSpeech.voiceCount} neural voices across{" "}
+                {cloudSpeech.languageCount} languages via your local Python bridge (requires{" "}
+                <code>python -m voicedesk_tools serve</code>). Use <strong>Translate</strong> to
+                convert drafts into Hindi, Konkani, Bengali, Urdu, Chinese, Japanese, French, and
+                more before reading aloud.
               </p>
               <p>
                 <strong>Device</strong> uses installed local OS voices for all languages (Hindi,
