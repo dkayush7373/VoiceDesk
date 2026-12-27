@@ -5,6 +5,7 @@ import { StudioVoicePicker } from "@/components/StudioVoicePicker"
 import { CloudVoicePicker } from "@/components/CloudVoicePicker"
 import { LanguagePicker } from "@/components/LanguagePicker"
 import { TranslateDialog } from "@/components/TranslateDialog"
+import { PalettePicker, PALETTES, applyPalette } from "@/components/PalettePicker"
 import { Offline } from "@/components/Install"
 import { useTheme } from "@wrksz/themes/client"
 import { Toaster, toast } from "sonner"
@@ -433,6 +434,7 @@ export default function Desk() {
     ["Download text (.txt)", exportTxt],
     ["Share or copy", share],
     ["Toggle theme", theme],
+    ...PALETTES.map<[string, () => void]>((p) => [`Color theme: ${p.label}`, () => applyPalette(p.id)]),
     ["Open history", () => open("History")],
     ["Open settings", () => open("Settings")],
   ]
@@ -446,15 +448,16 @@ export default function Desk() {
       <header>
         <div className="wrap row between">
           <div className="brand">
-            <svg viewBox="0 0 40 40" fill="none" aria-hidden>
-              <rect width="40" height="40" rx="12" fill="currentColor" />
-              <path
-                d="M9 18v5m5.5-10v14M20 8v24m5.5-18v12M31 17v6"
-                stroke="var(--ink)"
-                strokeWidth="3.3"
-                strokeLinecap="round"
-              />
-            </svg>
+            <span className="brandMark" aria-hidden>
+              <svg viewBox="0 0 40 40" fill="none">
+                <path
+                  d="M9 18v5m5.5-10v14M20 8v24m5.5-18v12M31 17v6"
+                  stroke="currentColor"
+                  strokeWidth="3.3"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
             VoiceDesk
             <span className="brandTag">Studio</span>
           </div>
@@ -467,6 +470,7 @@ export default function Desk() {
               <CommandIcon /> K
             </button>
             <i className="divider" />
+            <PalettePicker />
             <IconButton label="Toggle theme" onClick={theme}>
               {resolvedTheme === "light" ? <Moon /> : <Sun />}
             </IconButton>
@@ -479,9 +483,25 @@ export default function Desk() {
       <main className="wrap">
         <div className="heading row between">
           <div className="headingTitle">
-            <h1>Text to speech</h1>
+            <div className="headingRow">
+              <h1>Text to speech</h1>
+              <span className="statusPill">
+                <span
+                  className={"statusDot " + (isCloud && cloudSpeech.available === false ? "offline" : "")}
+                  aria-hidden
+                />
+                {isNeural
+                  ? "Studio AI · Offline"
+                  : isCloud
+                    ? cloudSpeech.available === false
+                      ? "Bridge offline"
+                      : `Cloud HD · ${cloudSpeech.languageCount} langs`
+                    : "Device speech"}
+              </span>
+            </div>
             <p className="subtitle">
-              Private, local Studio AI neural voices &amp; multi-language device playback.
+              Warm offline Studio AI voices, {cloudSpeech.voiceCount} Cloud HD voices across{" "}
+              {cloudSpeech.languageCount} languages, and instant Translate &amp; Speak.
             </p>
           </div>
           <div className="row tools">
