@@ -25,6 +25,7 @@ export function Player({
   total,
   toggle,
   disabled,
+  blockedReason,
   children,
 }: {
   s: ActivePlayer
@@ -33,6 +34,7 @@ export function Player({
   total: number
   toggle: () => void
   disabled: boolean
+  blockedReason?: string
   children: ReactNode
 }) {
   const { status, currentSentenceIndex: i } = s
@@ -60,11 +62,13 @@ export function Player({
                 ? "Finding voices…"
                 : !total
                   ? "Add text to begin"
-                  : engine === "device" && disabled
-                    ? "Local voice needed"
-                    : s.finished
-                      ? "Finished"
-                      : `Ready · ${voiceLabel}`)
+                  : blockedReason
+                    ? blockedReason
+                    : engine === "device" && disabled
+                      ? "Voice unavailable"
+                      : s.finished
+                        ? "Finished"
+                        : `Ready · ${voiceLabel}`)
 
   return (
     <footer>
