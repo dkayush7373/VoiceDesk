@@ -62,7 +62,11 @@ const abbreviations: Record<string, string> = {
   "Dr.": "Doctor",
   "Mr.": "Mister",
   "Mrs.": "Missus",
+  "Ms.": "Miss",
   "Prof.": "Professor",
+  "Sr.": "Senior",
+  "Jr.": "Junior",
+  "vs.": "versus",
   "e.g.": "for example",
   "i.e.": "that is",
   "etc.": "et cetera",
@@ -94,7 +98,7 @@ const rules: Record<keyof NormalizeOptions, (s: string) => string> = {
       [...email].map((c) => (c === "@" ? "at" : c === "." ? "dot" : c)).join(" "),
     ),
   expandAbbreviations: (s) =>
-    s.replace(/\b(?:Dr|Mrs?|Prof|e\.g|i\.e|etc|U\.S)\./g, (a) => abbreviations[a]),
+    s.replace(/\b(?:Dr|Mrs?|Ms|Prof|Sr|Jr|vs|e\.g|i\.e|etc|U\.S)\./g, (a) => abbreviations[a]),
   expandDates: (s) => s.replace(/\b(\d{4})-(\d\d)-(\d\d)\b/g, date),
   expandTimes: (s) =>
     s.replace(

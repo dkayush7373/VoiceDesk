@@ -10,6 +10,8 @@ it.each([
   ["**Hello**", "Hello"],
   ["# Start", "Start"],
   ["Dr. Ali", "Doctor Ali"],
+  ["Ms. Rao vs. Jr.", "Miss Rao versus Junior"],
+  ["Sr. Patel", "Senior Patel"],
   ["3.14", "three point one four"],
   ["$5", "five dollars"],
   ["₹1", "one rupee"],
