@@ -132,6 +132,7 @@ export function VoicePanel({
   speech,
   cloudVoice,
   cloudAvailable,
+  cloudLanguageCount = 75,
   onPreviewNeural,
   onPreviewCloud,
   open,
@@ -140,6 +141,7 @@ export function VoicePanel({
   speech: Speech
   cloudVoice: CloudVoice
   cloudAvailable: boolean | null
+  cloudLanguageCount?: number
   onPreviewNeural: (voiceId: string) => void
   onPreviewCloud: (voiceId: string) => void
   open: (id: string) => void
@@ -208,7 +210,7 @@ export function VoicePanel({
             {isNeural
               ? "Offline AI voice (English)"
               : isCloud
-                ? "Cloud HD neural voice (20+ languages)"
+                ? `Cloud HD neural voice (${cloudLanguageCount} languages)`
                 : "Device voice (OS / browser)"}
           </div>
           {isNeural ? (

@@ -1,23 +1,27 @@
 "use client"
 import { useState } from "react"
-import { Globe, HardDrive, Search, Sparkles, Wifi } from "lucide-react"
+import { Globe, HardDrive, Languages, Search, Sparkles, Wifi } from "lucide-react"
 import { LANGUAGES, type LanguageEntry } from "@/lib/languages"
-import { cloudVoicesForLang } from "@/lib/cloudVoices"
+import { cloudVoicesForLang, type CloudVoice } from "@/lib/cloudVoices"
 import { voiceLang } from "@/lib/detectLanguage"
 import { useSettingsStore } from "@/store/useSettingsStore"
 
 export function LanguagePicker({
   voices,
+  cloudVoices,
   cloudAvailable,
   currentLang,
   onSelectLanguage,
   onLoadSample,
+  onTranslate,
 }: {
   voices: SpeechSynthesisVoice[]
+  cloudVoices: readonly CloudVoice[]
   cloudAvailable: boolean | null
   currentLang: string | null
   onSelectLanguage: (entry: LanguageEntry) => void
   onLoadSample: (entry: LanguageEntry) => void
+  onTranslate?: (entry: LanguageEntry) => void
 }) {
   const { allowOnlineVoices, update } = useSettingsStore()
   const [query, setQuery] = useState("")
@@ -46,7 +50,7 @@ export function LanguagePicker({
       <label className="row search">
         <Search />
         <input
-          placeholder="Search Hindi, Konkani, Bengali, Chinese, Japanese, French…"
+          placeholder="Search Hindi, Konkani, Urdu, Nepali, Turkish, Chinese, Japanese…"
           aria-label="Search languages"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -75,7 +79,7 @@ export function LanguagePicker({
       <div className="voiceGrid">
         {list.map((entry) => {
           const { local, online } = countVoices(entry)
-          const cloudCount = cloudVoicesForLang(entry.code).length
+          const cloudCount = cloudVoicesForLang(entry.code, cloudVoices).length
           const active = currentLang === entry.code
           const hasAny = entry.studioAi || local > 0 || online > 0 || (cloudAvailable && cloudCount > 0)
           return (
@@ -127,13 +131,26 @@ export function LanguagePicker({
                   </span>
                 </span>
               </button>
-              <button
-                type="button"
-                className="cardSampleBtn"
-                onClick={() => onLoadSample(entry)}
-              >
-                Try sample
-              </button>
+              <div className="cardActions">
+                {onTranslate && entry.code !== "en" && (
+                  <button
+                    type="button"
+                    className="cardSampleBtn"
+                    title={`Translate editor text to ${entry.name}`}
+                    onClick={() => onTranslate(entry)}
+                  >
+                    <Languages style={{ width: 12, height: 12 }} />
+                    Translate
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="cardSampleBtn"
+                  onClick={() => onLoadSample(entry)}
+                >
+                  Try sample
+                </button>
+              </div>
             </div>
           )
         })}
@@ -142,10 +159,10 @@ export function LanguagePicker({
       {!list.length && <p>No languages match “{query}”.</p>}
 
       <p className="pickerHint">
-        Clicking a language that only has an online browser voice enables it automatically (with a
-        notice). For <strong>Bengali, Kannada, Tamil, Telugu, Malayalam, Gujarati, Punjabi, or
-        Arabic</strong>, open VoiceDesk in <strong>Microsoft Edge</strong> or add free offline
-        packs under <strong>Windows Settings → Time &amp; language → Speech → Add voices</strong>.
+        Showing {LANGUAGES.length} featured languages. Open <strong>Cloud HD voices</strong> to
+        browse all <strong>{new Set(cloudVoices.map((v) => v.lang)).size}</strong> neural languages
+        ({cloudVoices.length} voices). For <strong>Punjabi</strong> or offline packs, install free
+        OS voices in Windows Settings.
       </p>
     </div>
   )

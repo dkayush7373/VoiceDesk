@@ -1085,15 +1085,87 @@ input.seek::-webkit-slider-thumb {
 }
 
 .cardSampleBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: 11.5px;
   font-weight: 600;
   padding: 0 10px;
-  min-height: 34px;
+  min-height: 32px;
   border-radius: 9px;
   border: 1px solid var(--rail);
   background: var(--card-solid);
   color: var(--accent);
   white-space: nowrap;
+}
+
+.cardActions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pickerFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.pickerFilters select {
+  margin: 0 !important;
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+.translateResult {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--inset);
+}
+
+.translateResult textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--rail);
+  background: var(--card-solid);
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.translateSecondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 10px;
+  border: 1px solid var(--rail);
+  background: var(--card-solid);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.translateSecondary:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .pickerFilters {
+    grid-template-columns: 1fr;
+  }
 }
 
 .cardPreview {
