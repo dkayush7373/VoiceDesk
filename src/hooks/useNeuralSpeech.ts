@@ -5,29 +5,34 @@ import { nearest, sentenceStarts } from "@/lib/splitSentences"
 import { normalizeText, pronounce } from "@/lib/normalize"
 import { PACING_PROFILES } from "@/lib/exportText"
 import { masterChunk } from "@/lib/wav"
+import { getKokoroVoice } from "@/lib/voices"
 import { bundled } from "./useWav"
 import { useSettingsStore } from "@/store/useSettingsStore"
 
 export type NeuralStatus = "idle" | "loading" | "speaking" | "paused" | "error"
 
 type WorkerMsg =
-  | { kind: "loading"; requestId: number; loaded?: number; total?: number }
-  | { kind: "ready" | "start" | "done"; requestId: number }
+  | { kind: "loading"; requestId: number; loaded?: number; total?: number; isolated?: boolean }
+  | { kind: "ready" | "start" | "done"; requestId: number; isolated?: boolean }
   | { kind: "audio"; requestId: number; index: number; audio: Float32Array; rate: number }
   | { kind: "error"; requestId: number; stage: string; reason: string }
 
 const SPEAK_ERROR_NON_ENGLISH =
   "Studio Kokoro voices support English. Switch to Device voice for other scripts."
 
+const PREVIEW_TEXT = "Hello, welcome to VoiceDesk."
+
 export function useNeuralSpeech(text: string, sentences: string[]) {
   const settings = useSettingsStore()
   const [status, setStatus] = useState<NeuralStatus>("idle")
   const [loadingMsg, setLoadingMsg] = useState("")
   const [loadingFraction, setLoadingFraction] = useState<number | undefined>(undefined)
+  const [elapsedSec, setElapsedSec] = useState(0)
   const [currentSentenceIndex, setSentenceIndex] = useState(0)
   const [error, setError] = useState("")
   const [finished, setFinished] = useState(false)
   const [previewing, setPreviewing] = useState(false)
+  const [previewVoiceId, setPreviewVoiceId] = useState<string | null>(null)
 
   const starts = useMemo(() => sentenceStarts(text, sentences), [text, sentences])
 
@@ -48,6 +53,7 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
   const sentenceQueueRef = useRef<number[]>([])
   const statusRef = useRef<NeuralStatus>("idle")
   const fadeRef = useRef(1)
+  const previewCacheRef = useRef<Map<string, { audio: Float32Array; rate: number }>>(new Map())
 
   const sentencesRef = useRef(sentences)
   const startsRef = useRef(starts)
@@ -58,6 +64,20 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
 
   useEffect(() => {
     statusRef.current = status
+  }, [status])
+
+  // Show an honest elapsed-seconds counter while the model is warming up or synthesizing.
+  useEffect(() => {
+    if (status !== "loading") {
+      setElapsedSec(0)
+      return
+    }
+    const start = Date.now()
+    setElapsedSec(0)
+    const timer = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - start) / 1000))
+    }, 1000)
+    return () => clearInterval(timer)
   }, [status])
 
   const ensureAudioGraph = useCallback(() => {
@@ -99,11 +119,14 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
     if (highShelfRef.current) highShelfRef.current.gain.value = settings.warmth ? -1.6 : 0
   }, [settings.volume, settings.warmth])
 
-  const clearPlayback = useCallback(() => {
+  const clearPlayback = useCallback((cancelWorker = true) => {
     clearTimeout(pauseTimerRef.current)
     queueRef.current = []
     playingAudioRef.current = false
     doneGeneratingRef.current = false
+    if (cancelWorker && workerRef.current) {
+      workerRef.current.postMessage({ kind: "cancel", requestId: reqIdRef.current })
+    }
     if (sourceRef.current) {
       try {
         sourceRef.current.onended = null
@@ -118,14 +141,22 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
 
   const stop = useCallback(() => {
     activeRunRef.current++
-    clearPlayback()
+    clearPlayback(true)
     setStatus("idle")
     setLoadingMsg("")
     setLoadingFraction(undefined)
     setError("")
     setFinished(false)
     setPreviewing(false)
+    setPreviewVoiceId(null)
   }, [clearPlayback])
+
+  const previewingRef = useRef(false)
+  useEffect(() => {
+    previewingRef.current = previewing
+  }, [previewing])
+
+  const startSentenceRef = useRef<((index: number, runId: number) => void) | null>(null)
 
   const playNextBuffer = useCallback(
     function playNext(runId: number) {
@@ -134,51 +165,68 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
       if (!item) {
         playingAudioRef.current = false
         if (doneGeneratingRef.current) {
-          // Sentence finished — advance if there are more sentences queued.
           const nextIndex = sentenceQueueRef.current.shift()
           if (nextIndex !== undefined) {
-            void startSentenceRef.current?.(nextIndex, runId)
+            startSentenceRef.current?.(nextIndex, runId)
           } else {
             const wasPreview = previewingRef.current
             setPreviewing(false)
+            setPreviewVoiceId(null)
             setStatus("idle")
             if (!wasPreview) setFinished(true)
           }
         }
         return
       }
-      const ctx = ensureAudioGraph()
-      const processed = useSettingsStore.getState().smoothAudio
-        ? masterChunk(item.audio, item.rate, true)
-        : item.audio
-      const buffer = ctx.createBuffer(1, processed.length, item.rate)
-      buffer.copyToChannel(new Float32Array(processed), 0)
-      const src = ctx.createBufferSource()
-      src.buffer = buffer
-      src.connect(lowShelfRef.current ?? ctx.destination)
-      sourceRef.current = src
-      playingAudioRef.current = true
-      setStatus("speaking")
-      src.onended = () => {
-        if (activeRunRef.current !== runId) return
-        sourceRef.current = null
-        if (item.pauseMs > 0 && (queueRef.current.length > 0 || !doneGeneratingRef.current || sentenceQueueRef.current.length > 0)) {
-          pauseTimerRef.current = setTimeout(() => playNext(runId), item.pauseMs)
-        } else {
-          playNext(runId)
+      try {
+        const ctx = ensureAudioGraph()
+        const processed = useSettingsStore.getState().smoothAudio
+          ? masterChunk(item.audio, item.rate, true)
+          : item.audio
+        const buffer = ctx.createBuffer(1, processed.length, item.rate)
+        buffer.copyToChannel(new Float32Array(processed), 0)
+        const src = ctx.createBufferSource()
+        src.buffer = buffer
+        src.connect(lowShelfRef.current ?? ctx.destination)
+        sourceRef.current = src
+        playingAudioRef.current = true
+        setStatus("speaking")
+        src.onended = () => {
+          if (activeRunRef.current !== runId) return
+          sourceRef.current = null
+          if (
+            item.pauseMs > 0 &&
+            (queueRef.current.length > 0 ||
+              !doneGeneratingRef.current ||
+              sentenceQueueRef.current.length > 0)
+          ) {
+            pauseTimerRef.current = setTimeout(() => playNext(runId), item.pauseMs)
+          } else {
+            playNext(runId)
+          }
         }
+        void ctx
+          .resume()
+          .then(() => {
+            if (activeRunRef.current !== runId) return
+            src.start()
+          })
+          .catch(() => {
+            if (activeRunRef.current !== runId) return
+            clearPlayback(true)
+            setStatus("error")
+            setError("Browser blocked audio playback. Click Play again to allow sound.")
+          })
+      } catch (e) {
+        clearPlayback(true)
+        setPreviewing(false)
+        setPreviewVoiceId(null)
+        setStatus("error")
+        setError(e instanceof Error ? e.message : "Could not play synthesized audio.")
       }
-      void ctx.resume().then(() => {
-        if (activeRunRef.current === runId) src.start()
-      })
     },
-    [ensureAudioGraph],
+    [clearPlayback, ensureAudioGraph],
   )
-
-  const previewingRef = useRef(false)
-  useEffect(() => {
-    previewingRef.current = previewing
-  }, [previewing])
 
   const getWorker = useCallback(() => {
     if (workerRef.current) return workerRef.current
@@ -186,21 +234,27 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
     worker.onerror = () => {
       worker.terminate()
       workerRef.current = null
-      clearPlayback()
+      clearPlayback(false)
+      setPreviewing(false)
+      setPreviewVoiceId(null)
       setStatus("error")
-      setError("Studio speech engine crashed. Reload VoiceDesk and try again.")
+      setError("Studio speech engine crashed. Reload VoiceDesk or switch to Device voice.")
     }
     workerRef.current = worker
     return worker
   }, [clearPlayback])
 
-  const startSentenceRef = useRef<((index: number, runId: number) => void) | null>(null)
-
   const runChunks = useCallback(
-    (chunks: { text: string; pauseMs: number }[], voice: string, runId: number) => {
+    (
+      chunks: { text: string; pauseMs: number }[],
+      voice: string,
+      runId: number,
+      onAudio?: (audio: Float32Array, rate: number) => void,
+    ) => {
       const worker = getWorker()
       const reqId = ++reqIdRef.current
       const s = useSettingsStore.getState()
+      const label = getKokoroVoice(voice).name
       doneGeneratingRef.current = false
       queueRef.current = []
 
@@ -210,16 +264,19 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
           setStatus("loading")
           setLoadingMsg(
             data.loaded
-              ? `Loading Studio AI voice · ${(data.loaded / 1e6).toFixed(1)} MB`
-              : "Warming up Studio AI voice…",
+              ? `Loading model · ${(data.loaded / 1e6).toFixed(1)} MB`
+              : `Warming up ${label}…`,
           )
           setLoadingFraction(
             data.loaded && data.total ? Math.min(1, data.loaded / data.total) : undefined,
           )
         } else if (data.kind === "ready") {
-          setLoadingMsg("Preparing speech…")
+          setLoadingMsg(`Synthesizing ${label}…`)
           setLoadingFraction(undefined)
+        } else if (data.kind === "start") {
+          setLoadingMsg(`Synthesizing ${label}…`)
         } else if (data.kind === "audio") {
+          onAudio?.(data.audio, data.rate)
           const pauseMs = chunks[data.index]?.pauseMs ?? 0
           queueRef.current.push({ audio: data.audio, rate: data.rate, pauseMs })
           if (!playingAudioRef.current && statusRef.current !== "paused") {
@@ -231,8 +288,9 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
             playNextBuffer(runId)
           }
         } else if (data.kind === "error") {
-          clearPlayback()
+          clearPlayback(false)
           setPreviewing(false)
+          setPreviewVoiceId(null)
           setStatus("error")
           setError(
             data.stage === "model"
@@ -270,20 +328,23 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
       }
       if (i >= all.length) {
         setPreviewing(false)
+        setPreviewVoiceId(null)
         setStatus("idle")
         setFinished(true)
         return
       }
       if (/[\p{L}]/u.test(spoken.replace(/\p{Script=Latin}/gu, ""))) {
-        clearPlayback()
+        clearPlayback(true)
         setStatus("error")
         setError(SPEAK_ERROR_NON_ENGLISH)
         return
       }
       activeSentenceRef.current = i
       setSentenceIndex(i)
-      // Update remaining queue cleanly starting after i.
-      sentenceQueueRef.current = Array.from({ length: Math.max(0, all.length - i - 1) }, (_, k) => i + 1 + k)
+      sentenceQueueRef.current = Array.from(
+        { length: Math.max(0, all.length - i - 1) },
+        (_, k) => i + 1 + k,
+      )
 
       const profile = PACING_PROFILES[s.pacing]
       const parts = chunkText([spoken], 180)
@@ -313,14 +374,19 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
       if (!sentencesRef.current.length) return
       const safeIndex = Math.min(Math.max(0, index), sentencesRef.current.length - 1)
       const runId = ++activeRunRef.current
-      clearPlayback()
+      clearPlayback(true)
       setError("")
       setFinished(false)
       setPreviewing(false)
+      setPreviewVoiceId(null)
       setStatus("loading")
-      setLoadingMsg("Starting Studio AI voice…")
-      ensureAudioGraph()
-      void ctxRef.current?.resume()
+      setLoadingMsg(`Synthesizing ${getKokoroVoice(useSettingsStore.getState().kokoroVoice).name}…`)
+      try {
+        const ctx = ensureAudioGraph()
+        void ctx.resume()
+      } catch {
+        // Error will be surfaced cleanly in playNextBuffer if AudioContext fails.
+      }
       startSentence(safeIndex, runId)
     },
     [clearPlayback, ensureAudioGraph, startSentence],
@@ -329,22 +395,34 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
   const previewVoice = useCallback(
     (voiceId: string) => {
       const runId = ++activeRunRef.current
-      clearPlayback()
+      clearPlayback(true)
       setError("")
       setFinished(false)
       setPreviewing(true)
-      setStatus("loading")
-      setLoadingMsg("Loading voice preview…")
-      ensureAudioGraph()
-      void ctxRef.current?.resume()
+      setPreviewVoiceId(voiceId)
       sentenceQueueRef.current = []
-      runChunks(
-        [{ text: "Welcome to VoiceDesk. Every word stays private on your device.", pauseMs: 0 }],
-        voiceId,
-        runId,
-      )
+      try {
+        const ctx = ensureAudioGraph()
+        void ctx.resume()
+      } catch {
+        // Handled below in playNextBuffer.
+      }
+      // Play cached preview instantly if we already synthesized this voice.
+      const cached = previewCacheRef.current.get(voiceId)
+      if (cached) {
+        doneGeneratingRef.current = true
+        queueRef.current = [{ audio: cached.audio, rate: cached.rate, pauseMs: 0 }]
+        playNextBuffer(runId)
+        return
+      }
+      const label = getKokoroVoice(voiceId).name
+      setStatus("loading")
+      setLoadingMsg(`Synthesizing ${label} preview…`)
+      runChunks([{ text: PREVIEW_TEXT, pauseMs: 0 }], voiceId, runId, (audio, rate) => {
+        previewCacheRef.current.set(voiceId, { audio: new Float32Array(audio), rate })
+      })
     },
-    [clearPlayback, ensureAudioGraph, runChunks],
+    [clearPlayback, ensureAudioGraph, playNextBuffer, runChunks],
   )
 
   const pause = useCallback(() => {
@@ -392,7 +470,7 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
   useEffect(
     () => () => {
       activeRunRef.current++
-      clearPlayback()
+      clearPlayback(false)
       workerRef.current?.terminate()
       workerRef.current = null
       void ctxRef.current?.close()
@@ -400,14 +478,23 @@ export function useNeuralSpeech(text: string, sentences: string[]) {
     [clearPlayback],
   )
 
+  const displayMsg =
+    status === "loading" && loadingMsg
+      ? elapsedSec > 0
+        ? `${loadingMsg} (${elapsedSec}s)`
+        : loadingMsg
+      : loadingMsg
+
   return {
     status,
-    loadingMsg,
+    loadingMsg: displayMsg,
     loadingFraction,
+    elapsedSec,
     currentSentenceIndex,
     error,
     finished,
     previewing,
+    previewVoiceId,
     progress: finished ? 1 : currentSentenceIndex / Math.max(1, sentences.length),
     play: () => speakFromSentence(finished ? 0 : currentSentenceIndex),
     pause,
