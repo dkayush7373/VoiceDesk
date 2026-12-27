@@ -3,9 +3,10 @@ import { create } from "zustand"
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware"
 import { defaults, isDictionary, type Dictionary } from "@/lib/normalize"
 import { isKokoroVoice } from "@/lib/voices"
+import { isCloudVoice } from "@/lib/cloudVoices"
 import type { Pacing } from "@/lib/exportText"
 
-export type EngineMode = "neural" | "device"
+export type EngineMode = "neural" | "cloud" | "device"
 export type Preset = { name: string; voice: string; rate: number; pitch: number }
 
 const VALID_PACINGS = new Set<Pacing>(["tight", "natural", "relaxed", "audiobook"])
@@ -13,6 +14,7 @@ const VALID_PACINGS = new Set<Pacing>(["tight", "natural", "relaxed", "audiobook
 export const initial = {
   engine: "neural" as EngineMode,
   kokoroVoice: "af_heart",
+  cloudVoice: "en-US-AvaMultilingualNeural",
   pacing: "natural" as Pacing,
   smoothAudio: true,
   warmth: true,
@@ -43,8 +45,9 @@ export function validSettings(v: unknown): v is Settings {
   const s = v as Settings
   return (
     Object.keys(v).length === Object.keys(initial).length &&
-    (s.engine === "neural" || s.engine === "device") &&
+    (s.engine === "neural" || s.engine === "cloud" || s.engine === "device") &&
     isKokoroVoice(s.kokoroVoice) &&
+    isCloudVoice(s.cloudVoice) &&
     isPacing(s.pacing) &&
     typeof s.smoothAudio === "boolean" &&
     typeof s.warmth === "boolean" &&
