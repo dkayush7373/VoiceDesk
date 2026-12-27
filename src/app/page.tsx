@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { WavExport } from "@/components/WavExport"
 import { StudioVoicePicker } from "@/components/StudioVoicePicker"
+import { CloudVoicePicker } from "@/components/CloudVoicePicker"
 import { LanguagePicker } from "@/components/LanguagePicker"
 import { Offline } from "@/components/Install"
 import { useTheme } from "@wrksz/themes/client"
@@ -732,6 +733,17 @@ export default function Desk() {
                 activateLanguage(entry, entry.code, true)
                 close()
               }}
+            />
+          )}
+          {dialog === "Cloud HD voices" && (
+            <CloudVoicePicker
+              cloudAvailable={cloudSpeech.available}
+              onSelect={(voiceId) => {
+                stopAll()
+                update({ cloudVoice: voiceId, engine: "cloud" })
+                close()
+              }}
+              onPreview={previewCloud}
             />
           )}
           {dialog === "Studio voices" && (
