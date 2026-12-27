@@ -98,6 +98,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_dict.add_argument("file", help="Path to pronunciations.json")
 
     sub.add_parser("gui", help="Launch the offline Tkinter Studio Companion desktop window")
+
+    p_serve = sub.add_parser("serve", help="Run the localhost-only neural TTS bridge for all languages")
+    p_serve.add_argument("--port", type=int, default=8765)
     return parser
 
 
@@ -194,6 +197,11 @@ def main(argv: list[str] | None = None) -> int:
             from .gui import launch_gui
 
             launch_gui()
+        elif args.command == "serve":
+            from .neural_server import run_server
+
+            print(f"VoiceDesk Neural TTS Bridge listening on http://127.0.0.1:{args.port}")
+            run_server(host="127.0.0.1", port=args.port)
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
