@@ -1,42 +1,71 @@
-import { Headphones, Pause, Play, SkipBack, SkipForward, Square } from "lucide-react"
+import { Headphones, Pause, Play, SkipBack, SkipForward, Sparkles, Square } from "lucide-react"
 import type { ReactNode } from "react"
-import { IconButton, type Speech } from "./Controls"
+import { IconButton } from "./Controls"
+import { Waveform } from "./Waveform"
+
+export type ActivePlayer = {
+  status: string
+  currentSentenceIndex: number
+  error: string
+  previewing: boolean
+  finished: boolean
+  progress: number
+  loadingMsg?: string
+  previous: () => void
+  next: () => void
+  stop: () => void
+  seek: (i: number) => void
+  getAnalyser?: () => AnalyserNode | null
+}
+
 export function Player({
   s,
+  engine,
+  voiceLabel,
   total,
   toggle,
   disabled,
   children,
 }: {
-  s: Speech
+  s: ActivePlayer
+  engine: "neural" | "device"
+  voiceLabel: string
   total: number
   toggle: () => void
   disabled: boolean
   children: ReactNode
 }) {
   const { status, currentSentenceIndex: i } = s
-  const playing = status === "speaking",
-    paused = status === "paused"
+  const playing = status === "speaking"
+  const loading = status === "loading"
+  const paused = status === "paused"
   const label = playing ? "Pause" : paused ? "Resume" : "Play"
   const statusText =
     s.error ||
-    (s.previewing
-      ? "Voice preview"
-      : playing
-        ? "Reading aloud"
-        : paused
-          ? "Paused"
-          : status === "unsupported"
-            ? "Speech unsupported"
-            : status === "loading-voices"
-              ? "Finding voices…"
-              : !total
-                ? "Add text to begin"
-                : !s.selectedVoice
-                  ? "Local voice needed"
-                  : s.finished
-                    ? "Finished"
-                    : "Ready to play")
+    (s.previewing && (playing || loading)
+      ? loading
+        ? s.loadingMsg || "Loading preview…"
+        : "Voice preview"
+      : loading
+        ? s.loadingMsg || "Warming up Studio AI…"
+        : playing
+          ? engine === "neural"
+            ? `${voiceLabel} · Speaking`
+            : "Reading aloud"
+          : paused
+            ? "Paused"
+            : status === "unsupported"
+              ? "Speech unsupported"
+              : status === "loading-voices"
+                ? "Finding voices…"
+                : !total
+                  ? "Add text to begin"
+                  : engine === "device" && disabled
+                    ? "Local voice needed"
+                    : s.finished
+                      ? "Finished"
+                      : `Ready · ${voiceLabel}`)
+
   return (
     <footer>
       <div className="player wrap">
@@ -52,15 +81,14 @@ export function Player({
           style={{ backgroundSize: s.progress * 100 + "% 4px, 100% 4px" }}
         />
         <div className="row now">
-          <span className="audioIcon">
-            <Headphones />
-          </span>
+          <span className="audioIcon">{engine === "neural" ? <Sparkles /> : <Headphones />}</span>
           <div>
             <strong role="status">{statusText}</strong>
             <small>
               Sentence {total ? i + 1 : 0} of {total}
             </small>
           </div>
+          <Waveform active={playing} loading={loading} getAnalyser={s.getAnalyser} />
         </div>
         <div className="row transport">
           <IconButton
@@ -73,7 +101,7 @@ export function Player({
           <IconButton
             label={label}
             className={"play " + (playing ? "pulse" : "")}
-            disabled={disabled && !playing && !paused}
+            disabled={disabled && !playing && !paused && !loading}
             onClick={toggle}
           >
             {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
@@ -85,11 +113,19 @@ export function Player({
           >
             <SkipForward fill="currentColor" />
           </IconButton>
-          <IconButton label="Stop" className="stop" disabled={!playing && !paused} onClick={s.stop}>
+          <IconButton
+            label="Stop"
+            className="stop"
+            disabled={!playing && !paused && !loading}
+            onClick={s.stop}
+          >
             <Square fill="currentColor" />
           </IconButton>
         </div>
-        <div className="row playerTools">{children}</div>
+        <div className="row playerTools">
+          <span className="engineBadge">{engine === "neural" ? "Studio AI" : "Device"}</span>
+          {children}
+        </div>
       </div>
     </footer>
   )
