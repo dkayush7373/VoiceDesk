@@ -2,17 +2,28 @@
 import { create } from "zustand"
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware"
 import { defaults, isDictionary, type Dictionary } from "@/lib/normalize"
+import { isKokoroVoice } from "@/lib/voices"
+import type { Pacing } from "@/lib/exportText"
 
+export type EngineMode = "neural" | "device"
 export type Preset = { name: string; voice: string; rate: number; pitch: number }
+
+const VALID_PACINGS = new Set<Pacing>(["tight", "natural", "relaxed", "audiobook"])
+
 export const initial = {
+  engine: "neural" as EngineMode,
+  kokoroVoice: "af_heart",
+  pacing: "natural" as Pacing,
+  smoothAudio: true,
+  warmth: true,
   voice: "",
   rate: 1,
   pitch: 1,
   volume: 1,
-  font: 23,
+  font: 22,
   spacing: 1.8,
   focus: false,
-  cleanup: false,
+  cleanup: true,
   rules: defaults,
   dict: {} as Dictionary,
   presets: [] as Preset[],
@@ -21,11 +32,21 @@ export const initial = {
 export type Settings = typeof initial
 export const inRange = (v: unknown, min: number, max: number) =>
   typeof v === "number" && v >= min && v <= max
+
+export function isPacing(v: unknown): v is Pacing {
+  return typeof v === "string" && VALID_PACINGS.has(v as Pacing)
+}
+
 export function validSettings(v: unknown): v is Settings {
   if (!v || typeof v !== "object") return false
   const s = v as Settings
   return (
     Object.keys(v).length === Object.keys(initial).length &&
+    (s.engine === "neural" || s.engine === "device") &&
+    isKokoroVoice(s.kokoroVoice) &&
+    isPacing(s.pacing) &&
+    typeof s.smoothAudio === "boolean" &&
+    typeof s.warmth === "boolean" &&
     typeof s.voice === "string" &&
     inRange(s.rate, 0.5, 2) &&
     inRange(s.pitch, 0, 2) &&
@@ -50,6 +71,14 @@ export function validSettings(v: unknown): v is Settings {
     )
   )
 }
+
+// Upgrade previously saved v1 settings objects cleanly instead of discarding them.
+export function migrateSettings(v: unknown): Settings | null {
+  if (!v || typeof v !== "object") return null
+  const merged = { ...initial, ...(v as Record<string, unknown>) }
+  return validSettings(merged) ? merged : null
+}
+
 export const useStorageWarning = create<boolean>(() => false)
 export function safeStorage(get = () => window.localStorage): StateStorage {
   const warn = () => useStorageWarning.setState(true)
@@ -58,7 +87,10 @@ export function safeStorage(get = () => window.localStorage): StateStorage {
       try {
         const raw = get().getItem(key)
         if (!raw) return null
-        if (validSettings(JSON.parse(raw)?.state)) return raw
+        const parsed = JSON.parse(raw) as { state?: unknown; version?: number }
+        if (validSettings(parsed?.state)) return raw
+        const migrated = migrateSettings(parsed?.state)
+        if (migrated) return JSON.stringify({ ...parsed, state: migrated })
         warn()
       } catch {
         warn()
