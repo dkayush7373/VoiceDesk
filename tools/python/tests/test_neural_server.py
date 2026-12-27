@@ -12,8 +12,10 @@ sys.path.insert(0, str(TOOLS_ROOT))
 from voicedesk_tools.neural_server import (  # noqa: E402
     ALLOWED_VOICES,
     VOICE_CATALOG,
+    _split_for_translate,
     format_pitch,
     format_rate,
+    map_translate_code,
     run_server,
 )
 
@@ -27,6 +29,13 @@ class NeuralServerTests(unittest.TestCase):
         self.assertEqual(format_pitch(1.0), "+0Hz")
         self.assertEqual(format_pitch(1.2), "+10Hz")
         self.assertEqual(format_pitch(0.6), "-20Hz")
+
+    def test_translate_mapping_and_chunking(self) -> None:
+        self.assertEqual(map_translate_code("kok"), "gom")
+        self.assertEqual(map_translate_code("zh"), "zh-CN")
+        self.assertEqual(map_translate_code("hi"), "hi")
+        parts = _split_for_translate("Para one.\n\nPara two.\n\n" + "word " * 400, max_chars=500)
+        self.assertGreaterEqual(len(parts), 3)
 
     def test_voice_catalog_covers_requested_languages(self) -> None:
         langs = {v["lang"] for v in VOICE_CATALOG}
