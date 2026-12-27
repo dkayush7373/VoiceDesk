@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useRef } from "react"
 
-const BAR_COUNT = 18
+const BAR_COUNT = 22
 
 export function Waveform({
   active,

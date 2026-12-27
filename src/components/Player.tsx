@@ -71,8 +71,8 @@ export function Player({
                         : `Ready · ${voiceLabel}`)
 
   return (
-    <footer>
-      <div className="player wrap">
+    <footer className="dockWrap">
+      <div className="player">
         <input
           className="seek"
           type="range"
