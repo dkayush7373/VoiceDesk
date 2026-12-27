@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Volume2,
+  Wifi,
   X,
   Gauge,
   AudioLines,
@@ -21,6 +22,7 @@ import { useSettingsStore } from "@/store/useSettingsStore"
 import { languageName, voiceLang } from "@/lib/detectLanguage"
 import { fallbackCodesFor } from "@/lib/languages"
 import { getKokoroVoice } from "@/lib/voices"
+import { CLOUD_VOICES, type CloudVoice } from "@/lib/cloudVoices"
 import { PACING_PROFILES, type Pacing } from "@/lib/exportText"
 import type { useSpeech } from "@/hooks/useSpeech"
 export type Speech = ReturnType<typeof useSpeech>
@@ -128,12 +130,18 @@ const neuralPresets: [string, number, Pacing][] = [
 
 export function VoicePanel({
   speech,
+  cloudVoice,
+  cloudAvailable,
   onPreviewNeural,
+  onPreviewCloud,
   open,
   children,
 }: {
   speech: Speech
+  cloudVoice: CloudVoice
+  cloudAvailable: boolean | null
   onPreviewNeural: (voiceId: string) => void
+  onPreviewCloud: (voiceId: string) => void
   open: (id: string) => void
   children?: ReactNode
 }) {
@@ -141,6 +149,7 @@ export function VoicePanel({
   const { update, engine, kokoroVoice, pacing, smoothAudio, warmth, allowOnlineVoices, rate, pitch, volume } = prefs
   const activeNeural = getKokoroVoice(kokoroVoice)
   const isNeural = engine === "neural"
+  const isCloud = engine === "cloud"
 
   return (
     <aside className="panel">
@@ -167,18 +176,26 @@ export function VoicePanel({
         </IconButton>
       </div>
       <div className="panelBody">
-        <div className="engineSwitch" role="group" aria-label="Speech engine">
+        <div className="engineSwitch three" role="group" aria-label="Speech engine">
           <button
             type="button"
             aria-pressed={isNeural}
             onClick={() => update({ engine: "neural" })}
           >
             <Sparkles />
-            Studio AI
+            Studio
           </button>
           <button
             type="button"
-            aria-pressed={!isNeural}
+            aria-pressed={isCloud}
+            onClick={() => update({ engine: "cloud" })}
+          >
+            <Wifi />
+            Cloud HD
+          </button>
+          <button
+            type="button"
+            aria-pressed={!isNeural && !isCloud}
             onClick={() => update({ engine: "device" })}
           >
             <Monitor />
@@ -188,7 +205,11 @@ export function VoicePanel({
 
         <div>
           <div className="fieldLabel">
-            {isNeural ? "Neural voice (English)" : "Device voice (all languages)"}
+            {isNeural
+              ? "Offline AI voice (English)"
+              : isCloud
+                ? "Cloud HD neural voice (20+ languages)"
+                : "Device voice (OS / browser)"}
           </div>
           {isNeural ? (
             <div className="row">
@@ -212,6 +233,29 @@ export function VoicePanel({
                 label={`Preview ${activeNeural.name}`}
                 className="listen"
                 onClick={() => onPreviewNeural(activeNeural.id)}
+              >
+                <Play fill="currentColor" />
+              </IconButton>
+            </div>
+          ) : isCloud ? (
+            <div className="row">
+              <select
+                aria-label="Cloud HD voice"
+                value={cloudVoice.id}
+                onChange={(e) => update({ cloudVoice: e.target.value, engine: "cloud" })}
+                style={{ flex: 1 }}
+              >
+                {CLOUD_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {languageName(v.lang)} · {v.name} ({v.locale} {v.gender[0]})
+                  </option>
+                ))}
+              </select>
+              <IconButton
+                label={`Preview ${cloudVoice.name}`}
+                className="listen"
+                disabled={cloudAvailable === false}
+                onClick={() => onPreviewCloud(cloudVoice.id)}
               >
                 <Play fill="currentColor" />
               </IconButton>
@@ -261,7 +305,7 @@ export function VoicePanel({
         <div>
           <div className="fieldLabel">Presets</div>
           <div className="pills">
-            {isNeural
+            {isNeural || isCloud
               ? neuralPresets.map(([name, r, p]) => (
                   <button
                     key={name}
@@ -303,7 +347,7 @@ export function VoicePanel({
           </div>
         )}
 
-        {isNeural && (
+        {(isNeural || isCloud) && (
           <div>
             <div className="fieldLabel">Breath &amp; pacing</div>
             <div className="pills">
@@ -332,7 +376,7 @@ export function VoicePanel({
             step={0.05}
             change={(rate) => update({ rate })}
           />
-          {!isNeural && (
+          {!isNeural && !isCloud && (
             <Slider
               label="Pitch"
               icon={<AudioLines />}
@@ -356,7 +400,17 @@ export function VoicePanel({
           />
         </div>
 
-        {!isNeural && (
+        {isCloud && (
+          <div className="enhanceBox">
+            <small style={{ margin: 0, color: cloudAvailable === false ? "#fc8585" : "var(--warn)" }}>
+              {cloudAvailable === false
+                ? "Python bridge offline. Run: python -m voicedesk_tools serve"
+                : "Cloud HD via local Python bridge (127.0.0.1:8765). Sends spoken text to Microsoft Speech — keep Studio for private drafts."}
+            </small>
+          </div>
+        )}
+
+        {!isNeural && !isCloud && (
           <div className="enhanceBox">
             <div className="row between enhanceRow">
               <span>Allow browser online voices</span>

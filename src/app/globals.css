@@ -477,13 +477,18 @@ mark {
   border-radius: 12px;
 }
 
+.engineSwitch.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
 .engineSwitch button {
   min-height: 36px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   border-radius: 9px;
   color: var(--muted);
-  gap: 6px;
+  gap: 5px;
+  padding: 0 6px;
 }
 
 .engineSwitch button svg {
@@ -1073,6 +1078,10 @@ input.seek::-webkit-slider-thumb {
 
 .sourceTag.onlineReady {
   color: var(--warn);
+}
+
+.sourceTag.cloudReady {
+  color: var(--accent-2);
 }
 
 .cardSampleBtn {
