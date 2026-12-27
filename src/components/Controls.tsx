@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { useSettingsStore } from "@/store/useSettingsStore"
 import { languageName, voiceLang } from "@/lib/detectLanguage"
+import { fallbackCodesFor } from "@/lib/languages"
 import { getKokoroVoice } from "@/lib/voices"
 import { PACING_PROFILES, type Pacing } from "@/lib/exportText"
 import type { useSpeech } from "@/hooks/useSpeech"
@@ -137,7 +138,7 @@ export function VoicePanel({
   children?: ReactNode
 }) {
   const prefs = useSettingsStore()
-  const { update, engine, kokoroVoice, pacing, smoothAudio, warmth, rate, pitch, volume } = prefs
+  const { update, engine, kokoroVoice, pacing, smoothAudio, warmth, allowOnlineVoices, rate, pitch, volume } = prefs
   const activeNeural = getKokoroVoice(kokoroVoice)
   const isNeural = engine === "neural"
 
@@ -235,12 +236,12 @@ export function VoicePanel({
                       ? languageName(voiceLang(speech.selectedVoice.lang)) +
                         " · " +
                         speech.selectedVoice.lang +
-                        " · Local"
+                        (speech.selectedVoice.localService ? " · Local" : " · Online")
                       : speech.status === "unsupported"
                         ? "Speech unavailable"
                         : speech.status === "loading-voices"
                           ? "Checking device"
-                          : "No local voice found"}
+                          : "No voice found"}
                   </small>
                 </span>
                 <ChevronDown />
@@ -281,6 +282,26 @@ export function VoicePanel({
                 ))}
           </div>
         </div>
+
+        {!isNeural && (
+          <div className="enhanceBox">
+            <div className="row between enhanceRow">
+              <span>Allow browser online voices</span>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Allow browser online voices"
+                aria-checked={allowOnlineVoices}
+                onClick={() => update({ allowOnlineVoices: !allowOnlineVoices })}
+              />
+            </div>
+            {allowOnlineVoices && (
+              <small style={{ margin: 0, color: "var(--warn)" }}>
+                Online voices send text to Chrome/Google. Keep off for confidential drafts.
+              </small>
+            )}
+          </div>
+        )}
 
         {isNeural && (
           <div>
@@ -335,6 +356,26 @@ export function VoicePanel({
           />
         </div>
 
+        {!isNeural && (
+          <div className="enhanceBox">
+            <div className="row between enhanceRow">
+              <span>Allow browser online voices</span>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Allow browser online voices"
+                aria-checked={allowOnlineVoices}
+                onClick={() => update({ allowOnlineVoices: !allowOnlineVoices })}
+              />
+            </div>
+            {allowOnlineVoices && (
+              <small style={{ margin: 0, color: "var(--warn)" }}>
+                Online voices send text to Chrome/Google. Keep off for confidential drafts.
+              </small>
+            )}
+          </div>
+        )}
+
         {isNeural && (
           <div className="enhanceBox">
             <div className="row between enhanceRow">
@@ -376,7 +417,8 @@ export function VoiceList({
   lang: string | null
 }) {
   const [query, set] = useState("")
-  const { update } = useSettingsStore()
+  const { update, allowOnlineVoices } = useSettingsStore()
+  const allowedLangs = lang ? fallbackCodesFor(lang) : []
   const filtered = speech.voices.filter((v) =>
     (v.name + " " + v.lang + " " + languageName(voiceLang(v.lang)))
       .toLowerCase()
@@ -393,9 +435,23 @@ export function VoiceList({
           onChange={(e) => set(e.target.value)}
         />
       </label>
+      <div className="enhanceBox" style={{ marginTop: 10 }}>
+        <div className="row between enhanceRow">
+          <span>
+            Allow online voices (Hindi, Chinese, Japanese, French…)
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Allow online browser voices"
+            aria-checked={allowOnlineVoices}
+            onClick={() => update({ allowOnlineVoices: !allowOnlineVoices })}
+          />
+        </div>
+      </div>
       <p>
-        Only local device voices can read private text. For much smoother English speech, switch
-        back to <strong>Studio AI</strong>.
+        Local voices keep drafts strictly offline. Online browser voices unlock extra languages via
+        your browser speech service.
       </p>
       {!speech.voices.length ? (
         <p className="notice">
@@ -414,30 +470,34 @@ export function VoiceList({
             </h3>
             {filtered
               .filter((v) => v.lang === group)
-              .map((v) => (
-                <div className="row" key={v.voiceURI}>
-                  <button
-                    className="listItem"
-                    disabled={!v.localService || (!!lang && voiceLang(v.lang) !== lang)}
-                    onClick={() => {
-                      speech.stop()
-                      update({ voice: v.voiceURI, engine: "device" })
-                      close()
-                    }}
-                  >
-                    {v.localService ? <Monitor /> : <Globe />}
-                    {v.name} · {v.localService ? "Local" : "Network"}
-                    {speech.selectedVoice === v && <Check />}
-                  </button>
-                  <IconButton
-                    label={"Preview " + v.name}
-                    disabled={!v.localService}
-                    onClick={() => speech.previewVoice(v)}
-                  >
-                    <Play />
-                  </IconButton>
-                </div>
-              ))}
+              .map((v) => {
+                const blockedByPrivacy = !v.localService && !allowOnlineVoices
+                const wrongLang = !!lang && !allowedLangs.includes(voiceLang(v.lang))
+                return (
+                  <div className="row" key={v.voiceURI}>
+                    <button
+                      className="listItem"
+                      disabled={blockedByPrivacy || wrongLang}
+                      onClick={() => {
+                        speech.stop()
+                        update({ voice: v.voiceURI, engine: "device" })
+                        close()
+                      }}
+                    >
+                      {v.localService ? <Monitor /> : <Globe />}
+                      {v.name} · {v.localService ? "Local" : "Online"}
+                      {speech.selectedVoice === v && <Check />}
+                    </button>
+                    <IconButton
+                      label={"Preview " + v.name}
+                      disabled={blockedByPrivacy}
+                      onClick={() => speech.previewVoice(v)}
+                    >
+                      <Play />
+                    </IconButton>
+                  </div>
+                )
+              })}
           </section>
         ))}
     </>
