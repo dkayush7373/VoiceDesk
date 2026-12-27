@@ -3,15 +3,52 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { nearest, sentenceStarts } from "@/lib/splitSentences"
 import { normalizeText, pronounce } from "@/lib/normalize"
 import { PACING_PROFILES } from "@/lib/exportText"
-import { cloudVoicesForLang, getCloudVoice } from "@/lib/cloudVoices"
+import { CLOUD_VOICES, cloudVoicesForLang, getCloudVoice, isCloudVoice, type CloudVoice } from "@/lib/cloudVoices"
 import { getLanguage } from "@/lib/languages"
 import { useSettingsStore } from "@/store/useSettingsStore"
 
 export type CloudStatus = "idle" | "loading" | "speaking" | "paused" | "error"
 
+function normalizeLiveVoices(raw: unknown): CloudVoice[] {
+  if (!Array.isArray(raw)) return [...CLOUD_VOICES]
+  const curated = new Map(CLOUD_VOICES.map((v) => [v.id, v]))
+  const seen = new Set<string>()
+  const merged: CloudVoice[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue
+    const rec = item as Record<string, unknown>
+    const id = typeof rec.id === "string" ? rec.id : ""
+    if (!isCloudVoice(id) || seen.has(id)) continue
+    seen.add(id)
+    const preset = curated.get(id)
+    if (preset) {
+      merged.push(preset)
+      continue
+    }
+    const lang = typeof rec.lang === "string" ? rec.lang.toLowerCase() : id.split("-")[0].toLowerCase()
+    const locale = typeof rec.locale === "string" ? rec.locale : id.split("-").slice(0, -1).join("-")
+    const name = typeof rec.name === "string" && rec.name ? rec.name : id.split("-").pop()!.replace(/Neural$/, "")
+    const gender: "Female" | "Male" = rec.gender === "Male" ? "Male" : "Female"
+    const style = typeof rec.style === "string" && rec.style ? rec.style : locale
+    merged.push({ id, name, lang, locale, gender, style })
+  }
+  for (const preset of CLOUD_VOICES) {
+    if (!seen.has(preset.id)) merged.push(preset)
+  }
+  return merged.sort((a, b) => {
+    const aCur = curated.has(a.id) ? 0 : 1
+    const bCur = curated.has(b.id) ? 0 : 1
+    if (a.lang !== b.lang) return a.lang.localeCompare(b.lang)
+    if (aCur !== bCur) return aCur - bCur
+    return a.name.localeCompare(b.name)
+  })
+}
+
 export function useCloudSpeech(text: string, sentences: string[], lang: string | null) {
   const settings = useSettingsStore()
   const [available, setAvailable] = useState<boolean | null>(null)
+  const [translateAvailable, setTranslateAvailable] = useState(false)
+  const [voices, setVoices] = useState<CloudVoice[]>(() => [...CLOUD_VOICES])
   const [status, setStatus] = useState<CloudStatus>("idle")
   const [loadingMsg, setLoadingMsg] = useState("")
   const [currentSentenceIndex, setSentenceIndex] = useState(0)
@@ -32,7 +69,12 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
   const statusRef = useRef<CloudStatus>("idle")
   const sentencesRef = useRef(sentences)
   const startsRef = useRef(starts)
+  const voicesRef = useRef<CloudVoice[]>(voices)
   const cacheRef = useRef<Map<string, ArrayBuffer>>(new Map())
+
+  useEffect(() => {
+    voicesRef.current = voices
+  }, [voices])
 
   useEffect(() => {
     sentencesRef.current = sentences
@@ -43,15 +85,33 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
     statusRef.current = status
   }, [status])
 
-  // Check once on mount whether the local Python neural bridge is running.
+  // Check whether the local Python neural bridge is running and load all live voices.
   const checkBridge = useCallback(async () => {
     try {
       const res = await fetch("/api/cloud-tts?check=1", { cache: "no-store" })
-      const ok = res.ok
-      setAvailable(ok)
-      return ok
+      if (!res.ok) {
+        setAvailable(false)
+        setTranslateAvailable(false)
+        return false
+      }
+      const health = (await res.json().catch(() => null)) as { translate?: boolean } | null
+      setAvailable(true)
+      setTranslateAvailable(Boolean(health?.translate))
+      try {
+        const listRes = await fetch("/api/cloud-tts", { cache: "no-store" })
+        if (listRes.ok) {
+          const data = (await listRes.json().catch(() => null)) as { voices?: unknown } | null
+          if (data?.voices) {
+            setVoices(normalizeLiveVoices(data.voices))
+          }
+        }
+      } catch {
+        // Keep curated fallback list if /voices fails transiently.
+      }
+      return true
     } catch {
       setAvailable(false)
+      setTranslateAvailable(false)
       return false
     }
   }, [])
@@ -132,11 +192,12 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
     return buf
   }, [])
 
-  const matchingVoices = useMemo(() => cloudVoicesForLang(lang), [lang])
+  const matchingVoices = useMemo(() => cloudVoicesForLang(lang, voices), [lang, voices])
+  const languageCount = useMemo(() => new Set(voices.map((v) => v.lang)).size, [voices])
   // Always honor the user's explicitly chosen Cloud HD voice — never snap it back!
   const selectedVoice = useMemo(
-    () => getCloudVoice(settings.cloudVoice),
-    [settings.cloudVoice],
+    () => getCloudVoice(settings.cloudVoice, voices),
+    [settings.cloudVoice, voices],
   )
 
   const speakSentence = useCallback(
@@ -147,7 +208,7 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
       let i = index
       let raw = ""
       let spoken = ""
-      const activeVoice = getCloudVoice(s.cloudVoice)
+      const activeVoice = getCloudVoice(s.cloudVoice, voicesRef.current)
       const isEnglish = activeVoice.lang === "en"
 
       while (i < all.length) {
@@ -237,7 +298,7 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
 
   const previewVoice = useCallback(
     async (voiceId: string) => {
-      const voice = getCloudVoice(voiceId)
+      const voice = getCloudVoice(voiceId, voicesRef.current)
       const phrase =
         getLanguage(voice.lang)?.previewPhrase ??
         "Welcome to VoiceDesk. This is a preview of my voice."
@@ -327,6 +388,10 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
 
   return {
     available,
+    translateAvailable,
+    voices,
+    voiceCount: voices.length,
+    languageCount,
     checkBridge,
     selectedVoice,
     matchingVoices,
