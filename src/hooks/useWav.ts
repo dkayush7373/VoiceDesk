@@ -32,10 +32,13 @@ export function useWav() {
     release()
     setProgress(null)
   }
-  function start(text: string, device: "wasm" | "webgpu") {
+  function reset() {
     cancel()
     setError("")
     setUrl("")
+  }
+  function start(text: string, device: "wasm" | "webgpu") {
+    reset()
     const settings = useSettingsStore.getState()
     const recording = new Recording()
     let completed = 0
@@ -101,5 +104,5 @@ export function useWav() {
       fail(e instanceof Error ? e.message : "Unable to start the speech engine.")
     }
   }
-  return { progress, error, url, start, cancel }
+  return { progress, error, url, start, cancel, reset }
 }

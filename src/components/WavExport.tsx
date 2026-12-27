@@ -72,7 +72,7 @@ function Preview({ url }: { url: string }) {
 }
 
 export function WavExport({ text, stop }: { text: string; stop: () => void }) {
-  const { progress, error, url, start, cancel } = useWav()
+  const { progress, error, url, start, cancel, reset } = useWav()
   const [device, setDevice] = useState<"wasm" | "webgpu">("wasm")
   const rate = useSettingsStore((s) => s.rate)
   return (
@@ -94,6 +94,13 @@ export function WavExport({ text, stop }: { text: string; stop: () => void }) {
         <>
           <strong role="status">Your recording is ready</strong>
           <Preview url={url} />
+          <button
+            className="outline"
+            style={{ width: "100%", marginTop: 10 }}
+            onClick={reset}
+          >
+            Generate another
+          </button>
         </>
       ) : (
         <>
