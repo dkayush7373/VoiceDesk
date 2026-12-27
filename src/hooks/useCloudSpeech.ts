@@ -133,10 +133,11 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
   }, [])
 
   const matchingVoices = useMemo(() => cloudVoicesForLang(lang), [lang])
-  const selectedVoice = useMemo(() => {
-    const exact = matchingVoices.find((v) => v.id === settings.cloudVoice)
-    return exact ?? matchingVoices[0] ?? getCloudVoice(settings.cloudVoice)
-  }, [matchingVoices, settings.cloudVoice])
+  // Always honor the user's explicitly chosen Cloud HD voice — never snap it back!
+  const selectedVoice = useMemo(
+    () => getCloudVoice(settings.cloudVoice),
+    [settings.cloudVoice],
+  )
 
   const speakSentence = useCallback(
     async function run(index: number, runId: number) {
@@ -146,10 +147,7 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
       let i = index
       let raw = ""
       let spoken = ""
-      const activeVoice =
-        cloudVoicesForLang(lang).find((v) => v.id === s.cloudVoice) ??
-        cloudVoicesForLang(lang)[0] ??
-        getCloudVoice(s.cloudVoice)
+      const activeVoice = getCloudVoice(s.cloudVoice)
       const isEnglish = activeVoice.lang === "en"
 
       while (i < all.length) {
@@ -215,7 +213,7 @@ export function useCloudSpeech(text: string, sentences: string[], lang: string |
         setError(e instanceof Error ? e.message : "Cloud HD playback failed.")
       }
     },
-    [ensureAudio, fetchAudio, lang],
+    [ensureAudio, fetchAudio],
   )
 
   const speakFromSentence = useCallback(
