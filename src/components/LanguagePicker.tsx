@@ -2,16 +2,19 @@
 import { useState } from "react"
 import { Globe, HardDrive, Search, Sparkles, Wifi } from "lucide-react"
 import { LANGUAGES, type LanguageEntry } from "@/lib/languages"
+import { cloudVoicesForLang } from "@/lib/cloudVoices"
 import { voiceLang } from "@/lib/detectLanguage"
 import { useSettingsStore } from "@/store/useSettingsStore"
 
 export function LanguagePicker({
   voices,
+  cloudAvailable,
   currentLang,
   onSelectLanguage,
   onLoadSample,
 }: {
   voices: SpeechSynthesisVoice[]
+  cloudAvailable: boolean | null
   currentLang: string | null
   onSelectLanguage: (entry: LanguageEntry) => void
   onLoadSample: (entry: LanguageEntry) => void
@@ -72,8 +75,9 @@ export function LanguagePicker({
       <div className="voiceGrid">
         {list.map((entry) => {
           const { local, online } = countVoices(entry)
+          const cloudCount = cloudVoicesForLang(entry.code).length
           const active = currentLang === entry.code
-          const isFallback = entry.code === "kok" && local === 0 && online === 0
+          const hasAny = entry.studioAi || local > 0 || online > 0 || (cloudAvailable && cloudCount > 0)
           return (
             <div className={"voiceCard " + (active ? "active" : "")} key={entry.code}>
               <button
@@ -95,6 +99,11 @@ export function LanguagePicker({
                         <Sparkles /> Studio AI (28)
                       </span>
                     )}
+                    {cloudAvailable && cloudCount > 0 && (
+                      <span className="sourceTag cloudReady">
+                        <Wifi /> Cloud HD ({cloudCount})
+                      </span>
+                    )}
                     {local > 0 && (
                       <span className="sourceTag offline">
                         <HardDrive /> {local} local
@@ -104,15 +113,15 @@ export function LanguagePicker({
                       <span
                         className={"sourceTag " + (allowOnlineVoices ? "onlineReady" : "cache")}
                       >
-                        <Wifi /> {online} {allowOnlineVoices ? "online ready" : "online (off)"}
+                        <Wifi /> {online} browser
                       </span>
                     )}
-                    {!entry.studioAi && local === 0 && online === 0 && (
+                    {!hasAny && (
                       <span className="sourceTag cache">
                         <Globe />{" "}
-                        {isFallback
-                          ? "Needs OS pack (or enable HI online)"
-                          : "Use Edge or install OS pack"}
+                        {entry.code === "pa"
+                          ? "Install OS pack"
+                          : "Start Python bridge or OS pack"}
                       </span>
                     )}
                   </span>
