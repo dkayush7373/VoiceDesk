@@ -55,7 +55,7 @@ import { History, Settings } from "@/components/Library"
 import { useLibrary } from "@/hooks/useLibrary"
 import { useReadingTools } from "@/hooks/useReadingTools"
 import { remember, SAMPLES } from "@/lib/library"
-import { LANGUAGES, getLanguage } from "@/lib/languages"
+import { LANGUAGES, fallbackCodesFor, getLanguage, type LanguageEntry } from "@/lib/languages"
 import { useSpeech } from "@/hooks/useSpeech"
 import { useNeuralSpeech } from "@/hooks/useNeuralSpeech"
 
@@ -117,11 +117,59 @@ export default function Desk() {
     : deviceSpeech.selectedVoice?.name ?? "Device voice"
 
   const nonEnglishDetected =
-    !!words && detected.script !== "Unknown" && detected.script !== "Latin"
+    !!words &&
+    ((detected.script !== "Unknown" && detected.script !== "Latin") ||
+      (!!override && override !== "en"))
+
+  const langLabel = lang ? languageName(lang) : "Choose language"
+  const activeFallbackCodes = useMemo(() => fallbackCodesFor(lang), [lang])
+  const hasLocalForLang = useMemo(
+    () => deviceSpeech.voices.some((v) => v.localService && activeFallbackCodes.includes(voiceLang(v.lang))),
+    [deviceSpeech.voices, activeFallbackCodes],
+  )
+  const hasOnlineForLang = useMemo(
+    () => deviceSpeech.voices.some((v) => !v.localService && activeFallbackCodes.includes(voiceLang(v.lang))),
+    [deviceSpeech.voices, activeFallbackCodes],
+  )
+
+  function activateLanguage(entry: LanguageEntry | undefined, code: string | null, loadSample = false) {
+    if (loadSample && entry) replace(entry.sampleText)
+    else stopAll()
+    const targetCode = entry?.code ?? code ?? ""
+    choose(targetCode)
+    if (entry?.studioAi || (!entry && targetCode === "en")) {
+      update({ engine: "neural" })
+      return
+    }
+    const codes = fallbackCodesFor(targetCode)
+    const hasLocal = deviceSpeech.voices.some((v) => v.localService && codes.includes(voiceLang(v.lang)))
+    const hasOnline = deviceSpeech.voices.some((v) => !v.localService && codes.includes(voiceLang(v.lang)))
+    const displayName = entry?.name ?? (targetCode ? languageName(targetCode) : "selected language")
+    if (!hasLocal && hasOnline && !prefs.allowOnlineVoices) {
+      update({ engine: "device", allowOnlineVoices: true })
+      toast.info(`Switched to ${displayName} using Chrome's online voice (turn off anytime in Voice Studio).`)
+    } else if (!hasLocal && !hasOnline) {
+      update({ engine: "device" })
+      toast.error(
+        `No ${displayName} voice is installed in this browser. Try Microsoft Edge or add the OS voice pack.`,
+      )
+    } else {
+      update({ engine: "device" })
+    }
+  }
 
   const disabled = isNeural
-    ? !sentences.length || text !== counted
+    ? !sentences.length || text !== counted || nonEnglishDetected
     : !lang || !sentences.length || !deviceSpeech.selectedVoice || text !== counted
+
+  const playerBlockedReason =
+    isNeural && nonEnglishDetected
+      ? `Use Device for ${langLabel}`
+      : !isNeural && !!words && !deviceSpeech.selectedVoice
+        ? hasOnlineForLang && !prefs.allowOnlineVoices
+          ? `Enable online voice for ${langLabel}`
+          : `No ${langLabel} voice installed`
+        : undefined
 
   const { seconds, sleep } = useReadingTools(active)
   const { seek, currentSentenceIndex, status, previewing } = active
@@ -289,7 +337,6 @@ export default function Desk() {
     ["Open settings", () => open("Settings")],
   ]
 
-  const langLabel = lang ? languageName(lang) : "Choose language"
   const estMinutes = words ? Math.max(1, Math.ceil(words / 155 / rate)) : 0
 
   return (
@@ -393,16 +440,13 @@ export default function Desk() {
         {isNeural && nonEnglishDetected && (
           <button
             className="noticeBanner"
-            onClick={() => {
-              update({ engine: "device" })
-              open("Choose voice")
-            }}
+            onClick={() => activateLanguage(getLanguage(lang), lang, false)}
           >
             <span>
-              <strong>{langLabel}</strong> ({detected.script}) detected. Studio AI voices speak
-              English — switch to Device voice for {langLabel}.
+              <strong>{langLabel}</strong> ({detected.script}) detected. Studio AI voices only
+              speak English.
             </span>
-            <strong>Switch →</strong>
+            <strong>Switch to {langLabel} →</strong>
           </button>
         )}
         {!isNeural &&
@@ -410,15 +454,33 @@ export default function Desk() {
           deviceSpeech.status !== "loading-voices" &&
           !deviceSpeech.selectedVoice &&
           (deviceSpeech.voices.length > 0 || !lang) && (
-            <button className="noticeBanner" onClick={() => open("Choose voice")}>
+            <button
+              className="noticeBanner"
+              onClick={() => {
+                if (hasOnlineForLang && !prefs.allowOnlineVoices) {
+                  update({ allowOnlineVoices: true })
+                  toast.info(
+                    `Enabled online browser voice for ${langLabel} (toggle off anytime in Voice Studio).`,
+                  )
+                } else {
+                  open("Choose voice")
+                }
+              }}
+            >
               <span>
                 {!lang
                   ? "Unknown script. Choose a language to read."
-                  : `No ${prefs.allowOnlineVoices ? "" : "local "}${langLabel} voice found for ${detected.script} text.${
-                      !prefs.allowOnlineVoices ? " Enable online browser voices or pick another language." : ""
-                    }`}
+                  : hasOnlineForLang && !prefs.allowOnlineVoices
+                    ? `${langLabel} voice is available via Chrome's online voice.`
+                    : `No ${langLabel} voice is installed in this browser. Try Microsoft Edge or install the OS language pack.`}
               </span>
-              <strong>Choose voice →</strong>
+              <strong>
+                {hasOnlineForLang && !prefs.allowOnlineVoices
+                  ? `Enable ${langLabel} →`
+                  : hasLocalForLang
+                    ? "Choose voice →"
+                    : "Voice info →"}
+              </strong>
             </button>
           )}
         <div className="studio">
@@ -593,6 +655,7 @@ export default function Desk() {
         voiceLabel={activeVoiceLabel}
         total={sentences.length}
         disabled={disabled}
+        blockedReason={playerBlockedReason}
         toggle={toggle}
       >
         <button aria-label="Sleep timer" title="Sleep timer" onClick={() => open("Sleep timer")}>
@@ -616,23 +679,11 @@ export default function Desk() {
               voices={deviceSpeech.voices}
               currentLang={lang}
               onSelectLanguage={(entry) => {
-                stopAll()
-                choose(entry.code)
-                if (entry.studioAi) {
-                  update({ engine: "neural" })
-                } else {
-                  update({ engine: "device" })
-                }
+                activateLanguage(entry, entry.code, false)
                 close()
               }}
               onLoadSample={(entry) => {
-                replace(entry.sampleText)
-                choose(entry.code)
-                if (entry.studioAi) {
-                  update({ engine: "neural" })
-                } else {
-                  update({ engine: "device" })
-                }
+                activateLanguage(entry, entry.code, true)
                 close()
               }}
             />
@@ -657,7 +708,17 @@ export default function Desk() {
                   key={item.label}
                   className="sampleCard"
                   onClick={() => {
-                    replace(item.text)
+                    const matched = LANGUAGES.find((l) =>
+                      item.label.toLowerCase().startsWith(l.name.toLowerCase()),
+                    )
+                    if (matched && !matched.studioAi) {
+                      replace(item.text)
+                      activateLanguage(matched, matched.code, false)
+                    } else {
+                      replace(item.text)
+                      choose("")
+                      update({ engine: "neural" })
+                    }
                     close()
                   }}
                 >
