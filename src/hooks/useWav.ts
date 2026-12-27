@@ -1,20 +1,28 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Recording } from "@/lib/wav"
-import { exportChunks } from "@/lib/exportText"
+import { exportSegments, type Pacing } from "@/lib/exportText"
 import { useSettingsStore } from "@/store/useSettingsStore"
 
 export const bundled = process.env.NEXT_PUBLIC_KOKORO_BUNDLED === "true"
 type Update =
   | { kind: "loading"; loaded?: number; total?: number }
-  | { kind: "start" | "done" }
-  | { kind: "audio"; audio: Float32Array; rate: number }
+  | { kind: "ready" | "start" | "done" }
+  | { kind: "audio"; index?: number; audio: Float32Array; rate: number }
   | { kind: "error"; stage: string; reason: string }
 type Progress = { message: string; fraction?: number }
+export type ExportMeta = {
+  durationSeconds: number
+  sizeBytes: number
+  sampleRate: number
+  voice: string
+}
+
 export function useWav() {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [error, setError] = useState("")
   const [url, setUrl] = useState("")
+  const [meta, setMeta] = useState<ExportMeta | null>(null)
   const current = useRef<Worker | null>(null)
   const release = useCallback(() => {
     current.current?.terminate()
@@ -36,10 +44,18 @@ export function useWav() {
     cancel()
     setError("")
     setUrl("")
+    setMeta(null)
   }
-  function start(text: string, device: "wasm" | "webgpu") {
+  function start(
+    text: string,
+    device: "wasm" | "webgpu",
+    options?: { voice?: string; pacing?: Pacing; smooth?: boolean },
+  ) {
     reset()
     const settings = useSettingsStore.getState()
+    const voice = options?.voice ?? settings.kokoroVoice
+    const pacing = options?.pacing ?? settings.pacing
+    const smooth = options?.smooth ?? settings.smoothAudio
     const recording = new Recording()
     let completed = 0
     function fail(message: string) {
@@ -47,7 +63,7 @@ export function useWav() {
       setError(message)
     }
     try {
-      const chunks = exportChunks(text, settings)
+      const segments = exportSegments(text, settings, pacing)
       const worker = new Worker("/wav-worker.mjs", { type: "module" })
       current.current = worker
       setProgress({ message: "Starting the local speech engine…" })
@@ -69,23 +85,36 @@ export function useWav() {
               })
               break
             }
-            case "start":
-              setProgress({ message: "Generating speech · 0 of " + chunks.length, fraction: 0 })
+            case "ready":
+              setProgress({ message: "Synthesizing audio…" })
               break
-            case "audio":
-              recording.add(data.audio, data.rate)
+            case "start":
+              setProgress({ message: "Generating speech · 0 of " + segments.length, fraction: 0 })
+              break
+            case "audio": {
+              const pauseMs = segments[data.index ?? completed]?.pauseMs ?? 0
+              recording.add(data.audio, data.rate, { pauseMs, smooth })
               completed++
               setProgress({
-                message: "Generating speech · " + completed + " of " + chunks.length,
-                fraction: completed / chunks.length,
+                message: "Generating speech · " + completed + " of " + segments.length,
+                fraction: completed / segments.length,
               })
               break
-            case "done":
-              if (completed !== chunks.length)
+            }
+            case "done": {
+              if (completed !== segments.length)
                 throw new Error("Incomplete recording. Please try again.")
-              setUrl(URL.createObjectURL(recording.finish()))
+              const blob = recording.finish()
+              setMeta({
+                durationSeconds: recording.durationSeconds,
+                sizeBytes: blob.size,
+                sampleRate: recording.sampleRate,
+                voice,
+              })
+              setUrl(URL.createObjectURL(blob))
               cancel()
               break
+            }
             case "error":
               fail(
                 device === "webgpu"
@@ -99,10 +128,16 @@ export function useWav() {
           fail(e instanceof Error ? e.message : "Failed to assemble the WAV.")
         }
       }
-      worker.postMessage({ chunks, device, bundled, speed: settings.rate })
+      worker.postMessage({
+        chunks: segments.map((s) => s.text),
+        device,
+        bundled,
+        voice,
+        speed: settings.rate,
+      })
     } catch (e) {
       fail(e instanceof Error ? e.message : "Unable to start the speech engine.")
     }
   }
-  return { progress, error, url, start, cancel, reset }
+  return { progress, error, url, meta, start, cancel, reset }
 }

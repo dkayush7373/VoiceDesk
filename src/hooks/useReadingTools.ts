@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { useSettingsStore } from "@/store/useSettingsStore"
-import type { Speech } from "@/components/Controls"
-export function useReadingTools({ status, stop, setFade }: Speech) {
+type ToolsTarget = { status: string; stop: () => void; setFade: (n: number) => void }
+export function useReadingTools({ status, stop, setFade }: ToolsTarget) {
   const [deadline, setDeadline] = useState(0)
   const [seconds, remaining] = useState(0)
   const wake = useSettingsStore((s) => s.wake)
