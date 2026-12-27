@@ -12,6 +12,7 @@ sys.path.insert(0, str(TOOLS_ROOT))
 from voicedesk_tools.neural_server import (  # noqa: E402
     ALLOWED_VOICES,
     VOICE_CATALOG,
+    _VOICE_PATTERN,
     _split_for_translate,
     format_pitch,
     format_rate,
@@ -46,6 +47,13 @@ class NeuralServerTests(unittest.TestCase):
         self.assertIn("zh-CN-XiaoxiaoNeural", ALLOWED_VOICES)
         self.assertIn("ja-JP-NanamiNeural", ALLOWED_VOICES)
         self.assertIn("fr-FR-YvetteNeural", ALLOWED_VOICES)
+
+    def test_voice_pattern_accepts_script_and_region_subtags(self) -> None:
+        self.assertIsNotNone(_VOICE_PATTERN.match("iu-Latn-CA-SiqiniqNeural"))
+        self.assertIsNotNone(_VOICE_PATTERN.match("iu-Cans-CA-TaqqiqNeural"))
+        self.assertIsNotNone(_VOICE_PATTERN.match("zh-CN-liaoning-XiaobeiNeural"))
+        self.assertIsNotNone(_VOICE_PATTERN.match("hi-IN-SwaraNeural"))
+        self.assertIsNone(_VOICE_PATTERN.match("invalid-voice"))
 
     def test_refuses_non_localhost_bind(self) -> None:
         with self.assertRaises(ValueError):

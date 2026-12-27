@@ -67,7 +67,9 @@ LOCAL_ORIGINS = [
     "http://localhost:3300",
     "http://127.0.0.1:3300",
 ]
-_VOICE_PATTERN = re.compile(r"^[a-z]{2,3}-[A-Z]{2}(?:-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$")
+_VOICE_PATTERN = re.compile(
+    r"^[a-z]{2,3}(?:-[A-Z][a-z]{3})?-[A-Z]{2}(?:-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$"
+)
 _LANG_CODE_PATTERN = re.compile(r"^(?:auto|[a-z]{2,3}(?:-[A-Za-z]{2,4})?)$")
 
 # Map app language codes to translator target codes.

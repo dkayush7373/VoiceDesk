@@ -63,7 +63,7 @@ export const CLOUD_VOICES: readonly CloudVoice[] = [
   { id: "ru-RU-DmitryNeural", name: "Dmitry", lang: "ru", locale: "ru-RU", gender: "Male", style: "Clear Russian" },
 ]
 
-const CLOUD_VOICE_RE = /^[a-z]{2,3}-[A-Z]{2}(?:-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$/
+const CLOUD_VOICE_RE = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?-[A-Z]{2}(?:-[A-Za-z0-9]+)?-[A-Za-z0-9]+Neural$/
 
 export function isCloudVoice(id: unknown): id is string {
   return typeof id === "string" && CLOUD_VOICE_RE.test(id)
