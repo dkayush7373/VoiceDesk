@@ -1,4 +1,4 @@
-import { Headphones, Pause, Play, SkipBack, SkipForward, Sparkles, Square } from "lucide-react"
+import { Headphones, Loader2, Pause, Play, SkipBack, SkipForward, Sparkles, Square } from "lucide-react"
 import type { ReactNode } from "react"
 import { IconButton } from "./Controls"
 import { Waveform } from "./Waveform"
@@ -39,7 +39,7 @@ export function Player({
   const playing = status === "speaking"
   const loading = status === "loading"
   const paused = status === "paused"
-  const label = playing ? "Pause" : paused ? "Resume" : "Play"
+  const label = playing ? "Pause" : paused ? "Resume" : loading ? "Cancel loading" : "Play"
   const statusText =
     s.error ||
     (s.previewing && (playing || loading)
@@ -104,7 +104,13 @@ export function Player({
             disabled={disabled && !playing && !paused && !loading}
             onClick={toggle}
           >
-            {playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+            {loading ? (
+              <Loader2 className="spin" />
+            ) : playing ? (
+              <Pause fill="currentColor" />
+            ) : (
+              <Play fill="currentColor" />
+            )}
           </IconButton>
           <IconButton
             label="Next sentence"

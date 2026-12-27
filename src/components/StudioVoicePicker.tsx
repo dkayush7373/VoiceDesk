@@ -1,6 +1,6 @@
 "use client"
 import { useState } from "react"
-import { Check, CloudDownload, HardDrive, Play, Search } from "lucide-react"
+import { Check, CloudDownload, HardDrive, Loader2, Play, Search } from "lucide-react"
 import { KOKORO_VOICES } from "@/lib/voices"
 import { useSettingsStore } from "@/store/useSettingsStore"
 import { IconButton } from "./Controls"
@@ -10,9 +10,11 @@ type Filter = "all" | "bundled" | "US" | "UK" | "Female" | "Male"
 export function StudioVoicePicker({
   onPreview,
   onSelect,
+  busyVoiceId,
 }: {
   onPreview: (voiceId: string) => void
   onSelect?: () => void
+  busyVoiceId?: string | null
 }) {
   const { kokoroVoice, update } = useSettingsStore()
   const [filter, setFilter] = useState<Filter>("all")
@@ -99,7 +101,11 @@ export function StudioVoicePicker({
                 className="cardPreview"
                 onClick={() => onPreview(v.id)}
               >
-                <Play fill="currentColor" />
+                {busyVoiceId === v.id ? (
+                  <Loader2 className="spin" />
+                ) : (
+                  <Play fill="currentColor" />
+                )}
               </IconButton>
             </div>
           )

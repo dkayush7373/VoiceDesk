@@ -363,6 +363,22 @@ export default function Desk() {
             Settings storage is unavailable or damaged. Check your browser storage.
           </p>
         )}
+        {isNeural && neuralSpeech.status === "loading" && neuralSpeech.elapsedSec >= 3 && (
+          <button
+            className="noticeBanner"
+            onClick={() => {
+              neuralSpeech.stop()
+              update({ engine: "device" })
+              deviceSpeech.play()
+            }}
+          >
+            <span>
+              <strong>Studio AI</strong> is running locally on your CPU ({neuralSpeech.elapsedSec}s).
+              Want zero-wait playback?
+            </span>
+            <strong>Use Device voice →</strong>
+          </button>
+        )}
         {isNeural && nonEnglishDetected && (
           <button
             className="noticeBanner"
@@ -583,7 +599,16 @@ export default function Desk() {
         <Modal title={dialog} close={close} sheet={dialog === "Voice settings"}>
           {dialog === "Export WAV" && <WavExport text={text} stop={stopAll} />}
           {dialog === "Studio voices" && (
-            <StudioVoicePicker onPreview={previewNeural} onSelect={close} />
+            <StudioVoicePicker
+              onPreview={previewNeural}
+              busyVoiceId={
+                neuralSpeech.status === "loading" ? neuralSpeech.previewVoiceId : null
+              }
+              onSelect={() => {
+                stopAll()
+                close()
+              }}
+            />
           )}
           {dialog === "Sample passages" && (
             <>

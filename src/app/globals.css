@@ -1450,6 +1450,16 @@ input::file-selector-button {
   }
 }
 
+.spin {
+  animation: vd-spin 0.9s linear infinite;
+}
+
+@keyframes vd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
