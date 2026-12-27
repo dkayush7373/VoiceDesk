@@ -31,8 +31,8 @@ type Input = {
   selectedVoice?: SpeechSynthesisVoice
   settings: Settings
 }
-const speakable = (sentence: string, s: Settings) =>
-  pronounce(s.cleanup ? normalizeText(sentence, s.rules) : sentence, s.dict)
+const speakable = (sentence: string, s: Settings, isEnglish: boolean) =>
+  pronounce(isEnglish && s.cleanup ? normalizeText(sentence, s.rules) : sentence, s.dict)
 
 const NATURAL_HINT =
   /natural|neural|enhanced|premium|studio|aria|jenny|guy|sonia|libby|samantha|ava|allison|serena|daniel|moira|karen|rishi|veena|lekha/i
@@ -175,9 +175,10 @@ function controller(read: () => Input, render: (state: State) => void) {
   function sentence(index: number) {
     const { sentences, settings, selectedVoice, starts } = read()
     if (!selectedVoice) return fail("Select an installed local voice first.")
+    const isEnglish = voiceLang(selectedVoice.lang) === "en"
     let spoken = ""
     while (index < sentences.length) {
-      spoken = speakable(sentences[index], settings)
+      spoken = speakable(sentences[index], settings, isEnglish)
       if (spoken.trim()) break
       index++
     }
@@ -186,7 +187,10 @@ function controller(read: () => Input, render: (state: State) => void) {
       return
     }
     patch({ currentSentenceIndex: index, currentWordRange: null })
-    const parts = lazyChunks([spoken], fade < 1 ? 26 : 200)
+    // CJK and Google online voices cut off long utterances; keep chunks tighter for them.
+    const maxChars =
+      fade < 1 ? 26 : !selectedVoice.localService || /^(zh|ja|ko)$/.test(voiceLang(selectedVoice.lang)) ? 80 : 200
+    const parts = lazyChunks([spoken], maxChars)
     let position = 0
     function nextChunk() {
       const part = parts.next()

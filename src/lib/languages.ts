@@ -194,7 +194,7 @@ export const LANGUAGES: readonly LanguageEntry[] = [
     name: "Gujarati",
     nativeName: "ગુજરાતી",
     script: "Gujarati",
-    fallbackLangs: ["gu", "hi"],
+    fallbackLangs: ["gu"],
     sampleText:
       "નમસ્તે! VoiceDesk માં આપનું સ્વાગત છે. તમે અહીં ગુજરાતી લખાણ સરળતાથી સાંભળી શકો છો.",
     previewPhrase: "નમસ્તે. VoiceDesk માં આપનું સ્વાગત છે.",
@@ -205,7 +205,7 @@ export const LANGUAGES: readonly LanguageEntry[] = [
     name: "Punjabi",
     nativeName: "ਪੰਜਾਬੀ",
     script: "Gurmukhi",
-    fallbackLangs: ["pa", "hi"],
+    fallbackLangs: ["pa"],
     sampleText:
       "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ! VoiceDesk ਵਿੱਚ ਤੁਹਾਡਾ ਸੁਆਗਤ ਹੈ। ਤੁਸੀਂ ਇੱਥੇ ਪੰਜਾਬੀ ਪਾਠ ਸੁਣ ਸਕਦੇ ਹੋ।",
     previewPhrase: "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ। VoiceDesk ਵਿੱਚ ਤੁਹਾਡਾ ਸੁਆਗਤ ਹੈ।",
