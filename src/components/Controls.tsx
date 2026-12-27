@@ -453,6 +453,12 @@ export function VoiceList({
         Local voices keep drafts strictly offline. Online browser voices unlock extra languages via
         your browser speech service.
       </p>
+      {speech.voices.length > 0 && lang && allowedLangs.length > 0 && !speech.voices.some((v) => allowedLangs.includes(voiceLang(v.lang))) && (
+        <p className="notice">
+          This browser has no {languageName(lang)} voice installed. Open VoiceDesk in Microsoft Edge
+          or install the {languageName(lang)} speech pack in your OS settings.
+        </p>
+      )}
       {!speech.voices.length ? (
         <p className="notice">
           No local voices detected. Switch to <strong>Studio AI</strong> for built-in neural voices,
@@ -462,7 +468,12 @@ export function VoiceList({
         <p>No matches.</p>
       ) : null}
       {Array.from(new Set(filtered.map((v) => v.lang)))
-        .sort()
+        .sort((a, b) => {
+          const aMatch = allowedLangs.includes(voiceLang(a)) ? 0 : 1
+          const bMatch = allowedLangs.includes(voiceLang(b)) ? 0 : 1
+          if (aMatch !== bMatch) return aMatch - bMatch
+          return a.localeCompare(b)
+        })
         .map((group) => (
           <section key={group}>
             <h3>

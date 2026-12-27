@@ -111,8 +111,8 @@ export function LanguagePicker({
                       <span className="sourceTag cache">
                         <Globe />{" "}
                         {isFallback
-                          ? "Needs OS voice pack (MR/HI fallback)"
-                          : "Install OS language pack"}
+                          ? "Needs OS pack (or enable HI online)"
+                          : "Use Edge or install OS pack"}
                       </span>
                     )}
                   </span>
@@ -133,9 +133,10 @@ export function LanguagePicker({
       {!list.length && <p>No languages match “{query}”.</p>}
 
       <p className="pickerHint">
-        Tip: On Windows, install free offline packs for <strong>Hindi, Bengali, Kannada,
-        Tamil, Telugu, Marathi, Japanese, Chinese, or French</strong> under{" "}
-        <strong>Settings → Time &amp; language → Speech → Add voices</strong>.
+        Clicking a language that only has an online browser voice enables it automatically (with a
+        notice). For <strong>Bengali, Kannada, Tamil, Telugu, Malayalam, Gujarati, Punjabi, or
+        Arabic</strong>, open VoiceDesk in <strong>Microsoft Edge</strong> or add free offline
+        packs under <strong>Windows Settings → Time &amp; language → Speech → Add voices</strong>.
       </p>
     </div>
   )
