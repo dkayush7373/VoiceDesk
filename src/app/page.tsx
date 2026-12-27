@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { WavExport } from "@/components/WavExport"
 import { StudioVoicePicker } from "@/components/StudioVoicePicker"
+import { LanguagePicker } from "@/components/LanguagePicker"
 import { Offline } from "@/components/Install"
 import { useTheme } from "@wrksz/themes/client"
 import { Toaster, toast } from "sonner"
@@ -54,6 +55,7 @@ import { History, Settings } from "@/components/Library"
 import { useLibrary } from "@/hooks/useLibrary"
 import { useReadingTools } from "@/hooks/useReadingTools"
 import { remember, SAMPLES } from "@/lib/library"
+import { LANGUAGES, getLanguage } from "@/lib/languages"
 import { useSpeech } from "@/hooks/useSpeech"
 import { useNeuralSpeech } from "@/hooks/useNeuralSpeech"
 
@@ -87,8 +89,12 @@ export default function Desk() {
   const [override, choose] = useState("")
   const lang = override || detected.suggestedLang
   useEffect(() => {
-    choose("")
-  }, [detected.script])
+    if (!override) return
+    const chosen = getLanguage(override)
+    if (chosen && detected.script !== "Unknown" && chosen.script !== detected.script) {
+      choose("")
+    }
+  }, [detected.script, override])
 
   const deviceSpeech = useSpeech(text, sentences, lang)
   const neuralSpeech = useNeuralSpeech(text, sentences)
@@ -272,6 +278,7 @@ export default function Desk() {
     ["Switch to Studio AI (Natural)", () => update({ engine: "neural" })],
     ["Switch to Device voices (All languages)", () => update({ engine: "device" })],
     ["Studio voices (28 English voices)", () => open("Studio voices")],
+    ["Languages (Hindi, Konkani, Bengali, Chinese, Japanese, French…)", () => open("Languages")],
     ["Device voices & language", () => open("Choose voice")],
     ["Sample passages", () => open("Sample passages")],
     ["Export WAV", () => open("Export WAV")],
@@ -331,6 +338,10 @@ export default function Desk() {
             </p>
           </div>
           <div className="row tools">
+            <button aria-label="Languages" onClick={() => open("Languages")}>
+              <Globe />
+              <span>Languages</span>
+            </button>
             <button aria-label="Sample passages" onClick={() => open("Sample passages")}>
               <WandSparkles />
               <span>Samples</span>
@@ -403,7 +414,9 @@ export default function Desk() {
               <span>
                 {!lang
                   ? "Unknown script. Choose a language to read."
-                  : `No local ${langLabel} voice found for ${detected.script} text.`}
+                  : `No ${prefs.allowOnlineVoices ? "" : "local "}${langLabel} voice found for ${detected.script} text.${
+                      !prefs.allowOnlineVoices ? " Enable online browser voices or pick another language." : ""
+                    }`}
               </span>
               <strong>Choose voice →</strong>
             </button>
@@ -443,8 +456,8 @@ export default function Desk() {
                   <button
                     type="button"
                     className="langChip"
-                    title="Detected language — click to change"
-                    onClick={() => open(isNeural && !nonEnglishDetected ? "Studio voices" : "Choose voice")}
+                    title="Detected language — click to open Languages"
+                    onClick={() => open("Languages")}
                   >
                     <Globe />
                     {langLabel}
@@ -598,6 +611,32 @@ export default function Desk() {
       {dialog && (
         <Modal title={dialog} close={close} sheet={dialog === "Voice settings"}>
           {dialog === "Export WAV" && <WavExport text={text} stop={stopAll} />}
+          {dialog === "Languages" && (
+            <LanguagePicker
+              voices={deviceSpeech.voices}
+              currentLang={lang}
+              onSelectLanguage={(entry) => {
+                stopAll()
+                choose(entry.code)
+                if (entry.studioAi) {
+                  update({ engine: "neural" })
+                } else {
+                  update({ engine: "device" })
+                }
+                close()
+              }}
+              onLoadSample={(entry) => {
+                replace(entry.sampleText)
+                choose(entry.code)
+                if (entry.studioAi) {
+                  update({ engine: "neural" })
+                } else {
+                  update({ engine: "device" })
+                }
+                close()
+              }}
+            />
+          )}
           {dialog === "Studio voices" && (
             <StudioVoicePicker
               onPreview={previewNeural}
@@ -644,11 +683,17 @@ export default function Desk() {
                     Suggested · {detected.script} (
                     {detected.suggestedLang ? languageName(detected.suggestedLang) : "choose"})
                   </option>
+                  {LANGUAGES.map((entry) => (
+                    <option key={entry.code} value={entry.code}>
+                      {entry.name} · {entry.nativeName}
+                    </option>
+                  ))}
                   {Array.from(
                     new Set(
                       deviceSpeech.voices
-                        .filter((v) => v.localService)
-                        .map((v) => voiceLang(v.lang)),
+                        .filter((v) => v.localService || prefs.allowOnlineVoices)
+                        .map((v) => voiceLang(v.lang))
+                        .filter((code) => !LANGUAGES.some((entry) => entry.code === code)),
                     ),
                   ).map((code) => (
                     <option key={code} value={code}>
