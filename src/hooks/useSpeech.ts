@@ -33,6 +33,36 @@ type Input = {
 const speakable = (sentence: string, s: Settings) =>
   pronounce(s.cleanup ? normalizeText(sentence, s.rules) : sentence, s.dict)
 
+const NATURAL_HINT =
+  /natural|neural|enhanced|premium|studio|aria|jenny|guy|sonia|libby|samantha|ava|allison|serena|daniel|moira|karen|rishi|veena|lekha/i
+const ROBOT_HINT = /espeak|festival|mbrola|desktop/i
+
+function voiceRank(v: SpeechSynthesisVoice): number {
+  let score = v.default ? 1 : 0
+  if (NATURAL_HINT.test(v.name)) score += 10
+  if (ROBOT_HINT.test(v.name)) score -= 3
+  return score
+}
+
+const PREVIEW_PHRASES: Record<string, string> = {
+  hi: "नमस्ते। VoiceDesk में आपका स्वागत है।",
+  kn: "ನಮಸ್ಕಾರ. VoiceDesk ಗೆ ಸ್ವಾಗತ.",
+  ta: "வணக்கம். VoiceDesk-க்கு வரவேற்கிறோம்.",
+  te: "నమస్కారం. VoiceDesk కి స్వాగతం.",
+  ml: "നമസ്കാരം. VoiceDesk-ലേക്ക് സ്വാഗതം.",
+  bn: "নমস্কার। VoiceDesk-এ আপনাকে স্বাগতম।",
+  gu: "નમસ્તે. VoiceDesk માં આપનું સ્વાગત છે.",
+  pa: "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ। VoiceDesk ਵਿੱਚ ਤੁਹਾਡਾ ਸੁਆਗਤ ਹੈ।",
+  es: "Bienvenido a VoiceDesk. Esta es una vista previa de mi voz.",
+  fr: "Bienvenue sur VoiceDesk. Ceci est un aperçu de ma voix.",
+  de: "Willkommen bei VoiceDesk. Dies ist eine Vorschau meiner Stimme.",
+  ja: "VoiceDeskへようこそ。これは音声のプレビューです。",
+  ko: "VoiceDesk에 오신 것을 환영합니다. 음성 미리듣기입니다.",
+  zh: "欢迎使用 VoiceDesk。这是我的声音预览。",
+  ar: "مرحبًا بك في VoiceDesk. هذه معاينة لصوتي.",
+  ru: "Добро пожаловать в VoiceDesk. Это предварительный просмотр голоса.",
+}
+
 // Each session owns exactly one utterance. Retired callbacks cannot advance a new session.
 function controller(read: () => Input, render: (state: State) => void) {
   let state = idle,
@@ -213,11 +243,9 @@ function controller(read: () => Input, render: (state: State) => void) {
     cancel()
     const index = state.currentSentenceIndex
     patch({ ...idle, status: "speaking", previewing: true, currentSentenceIndex: index })
-    const phrase = v.lang.startsWith("hi")
-      ? "नमस्ते।"
-      : v.lang.startsWith("kn")
-        ? "ನಮಸ್ಕಾರ."
-        : "Welcome to VoiceDesk. This is a preview of my voice."
+    const phrase =
+      PREVIEW_PHRASES[voiceLang(v.lang)] ??
+      "Welcome to VoiceDesk. This is a preview of my voice."
     safeStart(() => say(phrase, v, -1, () => patch({ ...idle, currentSentenceIndex: index })))
   }
   return {
@@ -250,10 +278,9 @@ export function useSpeech(text: string, sentences: string[], language: string | 
   const starts = useMemo(() => sentenceStarts(text, sentences), [text, sentences])
   const locals = voices.filter((v) => v.localService)
   const matches = locals.filter((v) => !language || voiceLang(v.lang) === language)
+  const ranked = [...matches].sort((a, b) => voiceRank(b) - voiceRank(a))
   const selectedVoice =
-    matches.find((v) => v.voiceURI === settings.voice) ??
-    matches.find((v) => v.default) ??
-    matches[0]
+    matches.find((v) => v.voiceURI === settings.voice) ?? ranked[0]
   const current = useRef<Input>({ sentences, starts, settings, selectedVoice })
   useEffect(() => {
     current.current = { sentences, starts, settings, selectedVoice }
