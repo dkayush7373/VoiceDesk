@@ -1,0 +1,52 @@
+import { it, expect } from "vitest"
+import { normalizeText as norm, defaults, isDictionary, pronounce } from "@/lib/normalize"
+import { splitSentences, nearest } from "@/lib/splitSentences"
+import { detectLanguage } from "@/lib/detectLanguage"
+import { chunkText, lazyChunks } from "@/lib/chunkText"
+it.each([
+  ["", ""],
+  ["    ", ""],
+  ["🚀 🌸", ""],
+  ["**Hello**", "Hello"],
+  ["# Start", "Start"],
+  ["Dr. Ali", "Doctor Ali"],
+  ["3.14", "three point one four"],
+  ["$5", "five dollars"],
+  ["₹1", "one rupee"],
+  ["€12.50", "twelve point five zero euros"],
+  ["70%", "seventy percent"],
+  ["2026-12-20", "December twenty, two thousand twenty six"],
+  ["09:05", "nine oh five"],
+  ["12:00", "twelve o'clock"],
+  ["1,000", "one thousand"],
+  ["1000001", "one million one"],
+  ["https://example.com/test.", "link."],
+  ["a@b.in", "a at b dot i n"],
+  ["[Home](https://example.com)", "Home"],
+  ["hello    there", "hello there"],
+])("normalizes %s", (s, v) => expect(norm(s, defaults)).toEqual(v))
+it.each([
+  ["Dr. Kumar went. Done.", 2],
+  ["e.g. coffee. Nice!", 2],
+  ["U.S. Navy.", 1],
+  ["J. R. R. Tolkien.", 1],
+  ["Go to https://example.com. Stop.", 2],
+  ["a@b.com. Hi.", 2],
+  ["Hello! ನಮಸ್ಕಾರ.", 2],
+  ["", 0],
+] as const)("splits %s", (s, n) => expect(splitSentences(s)).toHaveLength(n))
+it.each([
+  ["A bird", "Latin"],
+  ["ಕನ್ನಡ", "Kannada"],
+  ["नमस्ते", "Devanagari"],
+  ["123", "Unknown"],
+  ["हिंदी A", "Devanagari"],
+])("detects %s", (s, v) => expect(detectLanguage(s).script).toBe(v))
+it("chunks a huge paragraph lazily", () =>
+  expect(lazyChunks(["hello ".repeat(20000)]).next().value?.length).toBe(197))
+it("keeps sentences separate", () => expect(chunkText(["One.", "Two."], 200)).toHaveLength(2))
+it("chooses nearest sentence", () => expect(nearest([0, 10, 30], 8)).toBe(1))
+it("rejects malformed dictionaries", () => expect(isDictionary({ test: 12 })).toBe(false))
+it("replaces whole words", () => expect(pronounce("tea team", { tea: "tee" })).toBe("tee team"))
+it("disables individual cleanup rules", () =>
+  expect(norm("32", { ...defaults, expandNumbers: false })).toBe("32"))
